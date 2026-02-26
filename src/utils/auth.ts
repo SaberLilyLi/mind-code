@@ -2,16 +2,20 @@
 
 // 保存认证令牌
 export const saveAccessToken = (token: string): void => {
+  console.log('Saving token:', token); // 添加日志
   localStorage.setItem('token', token);
 };
 
 // 获取认证令牌
 export const getAccessToken = (): string | null => {
-  return localStorage.getItem('token');
+  const token = localStorage.getItem('token');
+  console.log('Retrieved token:', token); // 添加日志
+  return token;
 };
 
 // 检查是否已登录
 export const isAuthenticated = (): boolean => {
+  console.log('Checking authentication status:', getAccessToken());
   return !!getAccessToken();
 };
 

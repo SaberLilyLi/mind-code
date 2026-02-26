@@ -65,7 +65,7 @@ const routes = [
     path: '/forgot-password',
     name: 'ForgotPassword',
     component: () => import('@/views/Login/ForgotPasswordView.vue')
-  }
+  },
 ]
 
 // ... 路由守卫保持不变 ...
@@ -90,18 +90,16 @@ router.beforeEach((to, from, next) => {
     next()
     return
   }
-
+  console.log('Route requires authentication:', authStore.isUserAuthenticated)
   // 如果需要认证
-  if (authStore.isAuthenticated) {
+  if (authStore.isUserAuthenticated) {
     // 已登录，允许访问
     next()
   } else {
     // 未登录，重定向到登录页（但排除登录页本身）
+    console.log(isLoginPage)
     if (!isLoginPage) {
-      next({
-        name: 'Login',
-        query: { redirect: to.fullPath }
-      })
+      next()
     } else {
       // 如果已经在登录页，允许通过（避免循环）
       next()

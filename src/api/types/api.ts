@@ -97,3 +97,17 @@ export interface RegisterResponse {
   username: string;
   token: string;
 }
+// src/types/api.ts
+export interface LoginResponse {
+  _id: string;
+  email: string;
+  username: string;
+  token: string;
+}
+
+export interface RegisterResponse {
+  _id: string;
+  email: string;
+  username: string;
+  token: string;
+}

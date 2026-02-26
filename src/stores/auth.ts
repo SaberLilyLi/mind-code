@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { login, logout } from '@/api/auth'
+import { login, logout, register } from '@/api/auth'  // 确保已导入 register
 import { saveAccessToken, getAccessToken, getCurrentUser, isAuthenticated } from '@/utils/auth'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -18,6 +18,9 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // 确保 init() 方法在应用启动时被调用
+  init()
+
   // 登录方法
   const loginAction = async (email: string, password: string) => {
     loading.value = true
@@ -25,6 +28,37 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       const response = await login({ email, password })
+
+      // 保存 token 到 localStorage
+      saveAccessToken(response.token)
+      console.log('Token saved after login:', response.token) // 添加日志
+
+      // 更新状态
+      token.value = response.token
+      user.value = {
+        id: response._id,
+        email: response.email,
+        username: response.username
+      }
+
+      return { success: true }
+    } catch (err) {
+      error.value = '登录失败，请检查您的邮箱和密码'
+      console.error('Login error:', err)
+      return { success: false, message: error.value }
+    } finally {
+      loading.value = false
+    }
+  }
+
+  // 新增：注册方法
+  const registerAction = async (username: string, email: string, password: string) => {
+    loading.value = true
+    error.value = null
+
+    try {
+      // 调用后端注册API
+      const response = await register({ username, email, password })
 
       // 保存 token 到 localStorage
       saveAccessToken(response.token)
@@ -39,8 +73,8 @@ export const useAuthStore = defineStore('auth', () => {
 
       return { success: true }
     } catch (err) {
-      error.value = '登录失败，请检查您的邮箱和密码'
-      console.error('Login error:', err)
+      error.value = '注册失败，请检查信息'
+      console.error('Register error:', err)
       return { success: false, message: error.value }
     } finally {
       loading.value = false
@@ -74,8 +108,6 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = null
   }
 
-  init() // 初始化状态
-
   return {
     user,
     token,
@@ -85,6 +117,7 @@ export const useAuthStore = defineStore('auth', () => {
     getCurrentUserStore,
     loginAction,
     logoutAction,
+    registerAction, // ✅ 已添加注册方法
     resetError
   }
 })

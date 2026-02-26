@@ -1,5 +1,5 @@
 import api from './index';
-import { Tag, TagResponse } from '../types/api';
+import type { Tag, TagResponse } from '@/api/types/api';
 
 // 创建新标签
 export const createTag = async (tagData: {

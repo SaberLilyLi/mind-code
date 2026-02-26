@@ -1,5 +1,722 @@
 <template>
-  <div>v3</div>
+  <div class="knowledge-base">
+    <!-- 顶部导航栏 -->
+    <div class="top-nav">
+      <div class="search-container">
+        <el-input
+          v-model="searchQuery"
+          placeholder="搜索文档、标签、关键词"
+          prefix-icon="Search"
+          @input="handleSearch"
+        />
+      </div>
+      <div class="action-buttons">
+        <el-button type="primary" @click="showUploadDialog = true">
+          <el-icon><Plus /></el-icon>
+          上传文档
+        </el-button>
+        <el-button type="primary" @click="createNewFolder">
+          <el-icon><Folder /></el-icon>
+          新建文件夹
+        </el-button>
+        <el-button @click="exportData">
+          <el-icon><Download /></el-icon>
+          导出数据
+        </el-button>
+      </div>
+    </div>
+
+    <div class="main-content">
+      <!-- 左侧导航区 -->
+      <div class="sidebar">
+        <!-- 文件夹树 -->
+        <div class="folder-section">
+          <h3>文件夹</h3>
+          <el-tree
+            :data="folders"
+            :props="folderProps"
+            @node-click="handleFolderClick"
+            node-key="id"
+            default-expand-all
+          >
+            <template #default="{ data }">
+              <span class="folder-node">
+                <el-icon><FolderOpened /></el-icon>
+                {{ data.label }}
+              </span>
+            </template>
+          </el-tree>
+        </div>
+
+        <!-- 标签云 -->
+        <div class="tags-section">
+          <h3>标签云</h3>
+          <div class="tag-cloud">
+            <el-tag
+              v-for="tag in tags"
+              :key="tag._id"
+              :size="getTagSize(tag.usage_count)"
+              :style="{ backgroundColor: tag.color }"
+              @click="filterByTag(tag.name)"
+              class="tag-item"
+            >
+              {{ tag.name }}
+            </el-tag>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中间内容区 - 文档列表 -->
+      <div class="content-area">
+        <div class="view-controls">
+          <el-radio-group v-model="viewMode" size="small">
+            <el-radio-button label="card">卡片视图</el-radio-button>
+            <el-radio-button label="list">列表视图</el-radio-button>
+          </el-radio-group>
+        </div>
+
+        <!-- 文档列表 -->
+        <div v-if="viewMode === 'card'" class="document-cards">
+          <div
+            v-for="doc in filteredDocuments"
+            :key="doc._id"
+            class="document-card"
+            @click="selectDocument(doc)"
+          >
+            <div class="card-header">
+              <el-icon class="doc-type-icon">
+                <Document />
+              </el-icon>
+              <h3>{{ doc.title }}</h3>
+            </div>
+            <div class="card-tags">
+              <el-tag v-for="tag in doc.tags.slice(0, 3)" :key="tag" size="small" type="info">
+                {{ tag }}
+              </el-tag>
+            </div>
+            <div class="card-footer">
+              <span class="update-time">{{ formatDate(doc.updated_at) }}</span>
+              <div class="card-actions">
+                <el-button size="small" @click.stop="editDocument(doc)">编辑</el-button>
+                <el-button size="small" @click.stop="previewDocument(doc)">预览</el-button>
+                <el-dropdown trigger="click">
+                  <el-button size="small">
+                    更多<el-icon><ArrowDown /></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item @click="shareDocument(doc)">分享</el-dropdown-item>
+                      <el-dropdown-item @click="exportDocument(doc)">导出</el-dropdown-item>
+                      <el-dropdown-item @click="deleteDocument(doc)">删除</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 列表视图 -->
+        <el-table
+          v-else
+          :data="filteredDocuments"
+          class="document-list"
+          @row-click="selectDocument"
+        >
+          <el-table-column prop="title" label="标题" width="300" />
+          <el-table-column label="标签">
+            <template #default="scope">
+              <el-tag
+                v-for="tag in scope.row.tags.slice(0, 3)"
+                :key="tag"
+                size="small"
+                type="info"
+                style="margin-right: 4px; margin-bottom: 4px"
+              >
+                {{ tag }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="updated_at" label="最后修改" width="180">
+            <template #default="scope">
+              {{ formatDate(scope.row.updated_at) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="200">
+            <template #default="scope">
+              <el-button size="small" @click.stop="editDocument(scope.row)">编辑</el-button>
+              <el-button size="small" @click.stop="previewDocument(scope.row)">预览</el-button>
+              <el-dropdown trigger="click">
+                <el-button size="small">
+                  更多<el-icon><ArrowDown /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item @click="shareDocument(scope.row)">分享</el-dropdown-item>
+                    <el-dropdown-item @click="exportDocument(scope.row)">导出</el-dropdown-item>
+                    <el-dropdown-item @click="deleteDocument(scope.row)">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <!-- 右侧预览区 - 默认隐藏 -->
+      <div v-if="selectedDocument" class="preview-panel">
+        <div class="preview-header">
+          <h2>{{ selectedDocument.title }}</h2>
+          <el-button @click="closePreview">关闭</el-button>
+        </div>
+        <div class="preview-content">
+          <div class="preview-metadata">
+            <div class="meta-item">
+              <span class="meta-label">标签：</span>
+              <el-tag v-for="tag in selectedDocument.tags" :key="tag" size="small" type="info">
+                {{ tag }}
+              </el-tag>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">分类：</span>
+              <span>{{ selectedDocument.category || '无' }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">最后修改：</span>
+              <span>{{ formatDate(selectedDocument.updated_at) }}</span>
+            </div>
+          </div>
+          <div class="preview-body">
+            <div v-html="renderMarkdown(selectedDocument.content)"></div>
+          </div>
+        </div>
+        <div class="preview-actions">
+          <el-button @click="editDocument(selectedDocument)">编辑</el-button>
+          <el-button @click="saveDocument(selectedDocument)">保存</el-button>
+          <el-button @click="showVersionHistory">历史版本</el-button>
+        </div>
+      </div>
+    </div>
+
+    文档上传对话框
+    <el-dialog v-model="showUploadDialog" title="上传文档" width="600px">
+      <UploadDialog @upload-complete="onUploadComplete" @close="showUploadDialog = false" />
+    </el-dialog>
+
+    <!-- 文档详情对话框 -->
+    <el-dialog v-model="showDetailDialog" title="文档详情" width="80%" class="detail-dialog">
+      <DocumentDetail
+        v-if="currentDocument"
+        :document="currentDocument"
+        @update="onDocumentUpdate"
+        @close="showDetailDialog = false"
+      />
+    </el-dialog>
+  </div>
 </template>
 
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { ref, onMounted, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  Document,
+  Plus,
+  Folder,
+  Download,
+  Search,
+  ArrowDown,
+  FolderOpened,
+} from '@element-plus/icons-vue'
+import { getDocuments, deleteDocument as apiDeleteDocument } from '@/api/document'
+import { getTags } from '@/api/tag'
+import { getCategories } from '@/api/category'
+import { marked } from 'marked'
+// import UploadDialog from '@/views/KnowledgeBase/components/UploadDialog.vue'
+// import DocumentDetail from '@/views/KnowledgeBase/components/DocumentDetail.vue'
+
+// 数据状态
+const searchQuery = ref('')
+const viewMode = ref<'card' | 'list'>('card')
+const selectedDocument = ref(null)
+const showUploadDialog = ref(false)
+const showDetailDialog = ref(false)
+const currentDocument = ref(null)
+const documents = ref([])
+const tags = ref([])
+const categories = ref([])
+
+// 文件夹树配置
+const folderProps = {
+  children: 'children',
+  label: 'label',
+}
+
+// 文件夹数据
+const folders = ref([
+  {
+    id: 'all',
+    label: '所有文档',
+    children: [
+      { id: 'favorites', label: '收藏' },
+      { id: 'recent', label: '最近' },
+      { id: 'archived', label: '已归档' },
+    ],
+  },
+])
+
+// 过滤后的文档
+const filteredDocuments = computed(() => {
+  let result = documents.value
+
+  // 搜索过滤
+  if (searchQuery.value) {
+    const query = searchQuery.value.toLowerCase()
+    result = result.filter(
+      (doc) =>
+        doc.title.toLowerCase().includes(query) ||
+        doc.tags.some((tag) => tag.toLowerCase().includes(query)) ||
+        doc.content.toLowerCase().includes(query),
+    )
+  }
+
+  return result
+})
+
+// 方法
+const loadDocuments = async () => {
+  try {
+    const response = await getDocuments()
+    documents.value = response.documents
+  } catch (error) {
+    ElMessage.error('加载文档失败')
+    console.error(error)
+  }
+}
+
+const loadTags = async () => {
+  try {
+    const response = await getTags()
+    tags.value = response.tags
+  } catch (error) {
+    ElMessage.error('加载标签失败')
+    console.error(error)
+  }
+}
+
+const loadCategories = async () => {
+  try {
+    const response = await getCategories()
+    categories.value = response.categories
+
+    // 将分类添加到文件夹树
+    const categoryNodes = response.categories.map((cat) => ({
+      id: cat._id,
+      label: cat.name,
+    }))
+
+    folders.value[0].children = [
+      { id: 'favorites', label: '收藏' },
+      { id: 'recent', label: '最近' },
+      { id: 'archived', label: '已归档' },
+      ...categoryNodes,
+    ]
+  } catch (error) {
+    ElMessage.error('加载分类失败')
+    console.error(error)
+  }
+}
+
+const handleSearch = () => {
+  // 搜索已经在computed中处理
+}
+
+const createNewFolder = () => {
+  ElMessageBox.prompt('请输入文件夹名称', '新建文件夹', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+  })
+    .then(({ value }) => {
+      if (value) {
+        folders.value[0].children.push({
+          id: Date.now().toString(),
+          label: value,
+        })
+        ElMessage.success('文件夹创建成功')
+      }
+    })
+    .catch(() => {
+      // 用户取消操作
+    })
+}
+
+const exportData = async () => {
+  try {
+    // 模拟导出数据逻辑
+    const response = await fetch('/api/export', { method: 'GET' })
+    if (!response.ok) throw new Error('导出失败')
+
+    const blob = await response.blob()
+    const url = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = '导出数据.zip'
+    a.click()
+    window.URL.revokeObjectURL(url)
+
+    ElMessage.success('数据导出成功')
+  } catch (error) {
+    ElMessage.error('数据导出失败')
+    console.error(error)
+  }
+}
+
+const shareDocument = (doc) => {
+  try {
+    const shareUrl = `${window.location.origin}/share/${doc._id}`
+    navigator.clipboard.writeText(shareUrl)
+    ElMessage.success('分享链接已复制到剪贴板')
+  } catch (error) {
+    ElMessage.error('分享失败')
+    console.error(error)
+  }
+}
+
+const saveDocument = async (doc) => {
+  try {
+    // 模拟保存文档逻辑
+    const response = await fetch(`/api/documents/${doc._id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(doc),
+    })
+    if (!response.ok) throw new Error('保存失败')
+
+    ElMessage.success('文档保存成功')
+    loadDocuments() // 重新加载文档列表
+  } catch (error) {
+    ElMessage.error('保存文档失败')
+    console.error(error)
+  }
+}
+
+const showVersionHistory = async () => {
+  try {
+    ElMessage.info('版本历史功能开发中')
+    // 可在此处实现版本历史的逻辑
+  } catch (error) {
+    ElMessage.error('加载版本历史失败')
+    console.error(error)
+  }
+}
+
+const handleFolderClick = (node) => {
+  console.log('Folder clicked:', node)
+  // 实现按文件夹筛选文档
+}
+
+const getTagSize = (usageCount: number) => {
+  if (usageCount > 100) return 'large'
+  if (usageCount > 50) return 'default'
+  return 'small'
+}
+
+const filterByTag = (tagName: string) => {
+  searchQuery.value = tagName
+}
+
+const selectDocument = (doc) => {
+  selectedDocument.value = doc
+}
+
+const closePreview = () => {
+  selectedDocument.value = null
+}
+
+const editDocument = (doc) => {
+  currentDocument.value = { ...doc }
+  showDetailDialog.value = true
+}
+
+const previewDocument = (doc) => {
+  selectDocument(doc)
+}
+
+const deleteDocument = async (doc) => {
+  try {
+    await ElMessageBox.confirm(`确定要删除文档 "${doc.title}" 吗？`, '删除确认', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+
+    await apiDeleteDocument(doc._id)
+    await loadDocuments() // 重新加载文档列表
+    ElMessage.success('文档删除成功')
+
+    // 如果删除的是当前选中的文档，则清除预览
+    if (selectedDocument.value && selectedDocument.value._id === doc._id) {
+      closePreview()
+    }
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('删除文档失败')
+    }
+  }
+}
+
+const renderMarkdown = (content: string) => {
+  try {
+    return marked(content || '')
+  } catch (error) {
+    console.error('Markdown渲染错误:', error)
+    return content || ''
+  }
+}
+
+const formatDate = (dateString: string) => {
+  const date = new Date(dateString)
+  return date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+const onUploadComplete = () => {
+  showUploadDialog.value = false
+  loadDocuments() // 上传完成后重新加载文档列表
+}
+
+const onDocumentUpdate = () => {
+  showDetailDialog.value = false
+  loadDocuments() // 更新后重新加载文档列表
+}
+
+onMounted(async () => {
+  await Promise.all([loadDocuments(), loadTags(), loadCategories()])
+})
+</script>
+
+<style scoped>
+.knowledge-base {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #f5f7fa;
+}
+
+.top-nav {
+  padding: 16px;
+  background: white;
+  border-bottom: 1px solid #e4e7ed;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.search-container {
+  width: 400px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.main-content {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.sidebar {
+  width: 280px;
+  background: white;
+  border-right: 1px solid #e4e7ed;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.folder-section h3,
+.tags-section h3 {
+  margin: 0 0 16px 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.folder-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-item {
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.tag-item:hover {
+  transform: scale(1.05);
+}
+
+.content-area {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  background: #fafafa;
+}
+
+.view-controls {
+  margin-bottom: 16px;
+}
+
+.document-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.document-card {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.document-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.doc-type-icon {
+  color: #409eff;
+}
+
+.card-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.card-tags {
+  margin-bottom: 12px;
+}
+
+.card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #ebeef5;
+  padding-top: 12px;
+}
+
+.update-time {
+  font-size: 12px;
+  color: #909399;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.document-list {
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.preview-panel {
+  width: 400px;
+  background: white;
+  border-left: 1px solid #e4e7ed;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.preview-header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.preview-metadata {
+  margin-bottom: 20px;
+}
+
+.meta-item {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.meta-label {
+  font-weight: 600;
+  margin-right: 8px;
+  width: 80px;
+}
+
+.preview-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.preview-body :deep(h1),
+.preview-body :deep(h2),
+.preview-body :deep(h3) {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.preview-body :deep(p) {
+  margin-bottom: 1em;
+  line-height: 1.6;
+}
+
+.preview-body :deep(pre) {
+  background-color: #f5f7fa;
+  padding: 8px;
+  border-radius: 4px;
+  overflow-x: auto;
+}
+
+.preview-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 12px;
+}
+
+.detail-dialog :deep(.el-dialog__body) {
+  padding: 0;
+}
+</style>

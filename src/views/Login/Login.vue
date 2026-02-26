@@ -69,7 +69,7 @@
           </div>
 
           <div class="signup-link">
-            <p>还没有账户? <router-link to="/forgot-password">立即注册</router-link></p>
+            <p>还没有账户? <router-link to="/register">立即注册</router-link></p>
           </div>
         </form>
       </div>
@@ -179,6 +179,7 @@ const handleSubmit = async () => {
     if (result.success) {
       // 获取重定向路径
       const redirect = new URLSearchParams(window.location.search).get('redirect') || '/knowledge'
+      console.log(result.success, redirect)
       router.push(redirect)
     } else {
       errors.value.password = result.message || '登录失败，请检查账号密码'

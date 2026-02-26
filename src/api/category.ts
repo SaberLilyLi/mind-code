@@ -1,5 +1,5 @@
 import api from './index';
-import { Category, CategoryResponse } from '../types/api';
+import type { Category, CategoryResponse } from '@/api/types/api';
 
 // 创建新分类
 export const createCategory = async (categoryData: {

@@ -1,5 +1,5 @@
 import api from './index';
-import { Document, DocumentResponse } from '../types/api';
+import type { Document, DocumentResponse } from '@/api/types/api';
 
 // 创建新文档
 export const createDocument = async (documentData: {
