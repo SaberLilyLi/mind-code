@@ -51,7 +51,8 @@ const routes = [
         name: 'Settings',
         component: () => import('@/views/Settings/Settings.vue'),
         meta: { title: '设置', requiresAuth: true }
-      }
+      },
+
     ]
   },
   {
@@ -59,6 +60,11 @@ const routes = [
     name: 'NotFound',
     component: () => import('@/views/NotFound.vue'),
     meta: { title: '404', requiresAuth: false }
+  },
+  {
+    path: '/forgot-password',
+    name: 'ForgotPassword',
+    component: () => import('@/views/Login/ForgotPasswordView.vue')
   }
 ]
 

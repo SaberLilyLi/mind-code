@@ -34,7 +34,7 @@
                 @blur="validatePassword"
               />
               <button type="button" class="toggle-password" @click="showPassword = !showPassword">
-                {{ showPassword ? '👁️' : '👁️‍🗨️' }}
+                {{ showPassword ? '👁️' : '👁️🗨️' }}
               </button>
             </div>
             <span v-if="errors.password" class="error-message">{{ errors.password }}</span>
@@ -45,7 +45,9 @@
               <input type="checkbox" v-model="rememberMe" />
               <span>记住我</span>
             </label>
-            <a href="#" class="forgot-password">忘记密码?</a>
+            <a href="#" class="forgot-password" @click.prevent="showForgotPasswordModal = true"
+              >忘记密码?</a
+            >
           </div>
 
           <button type="submit" class="login-button" :disabled="loading">
@@ -58,16 +60,16 @@
           </div>
 
           <div class="social-login">
-            <button type="button" class="social-btn google">
+            <button type="button" class="social-btn google" @click="handleSocialLogin('google')">
               <span>Google</span>
             </button>
-            <button type="button" class="social-btn github">
+            <button type="button" class="social-btn github" @click="handleSocialLogin('github')">
               <span>GitHub</span>
             </button>
           </div>
 
           <div class="signup-link">
-            <p>还没有账户? <router-link to="/register">立即注册</router-link></p>
+            <p>还没有账户? <router-link to="/forgot-password">立即注册</router-link></p>
           </div>
         </form>
       </div>
@@ -79,11 +81,38 @@
         </div>
       </div>
     </div>
+
+    <!-- 忘记密码模态框 -->
+    <div v-if="showForgotPasswordModal" class="modal-overlay">
+      <div class="modal">
+        <div class="modal-header">
+          <h2>重置密码</h2>
+          <button class="close-modal" @click="showForgotPasswordModal = false">×</button>
+        </div>
+        <div class="modal-content">
+          <p>请输入您的邮箱地址，我们将发送重置密码的链接</p>
+          <div class="input-group">
+            <label for="forgot-email">邮箱</label>
+            <input
+              id="forgot-email"
+              v-model="forgotEmail"
+              type="email"
+              placeholder="请输入邮箱地址"
+              class="modal-input"
+            />
+          </div>
+          <div class="modal-actions">
+            <button class="modal-cancel" @click="showForgotPasswordModal = false">取消</button>
+            <button class="modal-confirm" @click="handleResetPassword">发送重置链接</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
-<script setup>
-import { ref, reactive } from 'vue'
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
@@ -91,7 +120,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 // 表单数据
-const formData = reactive({
+const formData = ref({
   email: '',
   password: '',
 })
@@ -100,9 +129,11 @@ const formData = reactive({
 const loading = ref(false)
 const showPassword = ref(false)
 const rememberMe = ref(false)
+const showForgotPasswordModal = ref(false)
+const forgotEmail = ref('')
 
 // 错误信息
-const errors = reactive({
+const errors = ref({
   email: '',
   password: '',
 })
@@ -110,23 +141,23 @@ const errors = reactive({
 // 邮箱验证
 const validateEmail = () => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-  if (!formData.email.trim()) {
-    errors.email = '邮箱不能为空'
-  } else if (!emailRegex.test(formData.email)) {
-    errors.email = '请输入有效的邮箱地址'
+  if (!formData.value.email.trim()) {
+    errors.value.email = '邮箱不能为空'
+  } else if (!emailRegex.test(formData.value.email)) {
+    errors.value.email = '请输入有效的邮箱地址'
   } else {
-    errors.email = ''
+    errors.value.email = ''
   }
 }
 
 // 密码验证
 const validatePassword = () => {
-  if (!formData.password.trim()) {
-    errors.password = '密码不能为空'
-  } else if (formData.password.length < 6) {
-    errors.password = '密码至少需要6位字符'
+  if (!formData.value.password.trim()) {
+    errors.value.password = '密码不能为空'
+  } else if (formData.value.password.length < 6) {
+    errors.value.password = '密码至少需要6位字符'
   } else {
-    errors.password = ''
+    errors.value.password = ''
   }
 }
 
@@ -136,29 +167,53 @@ const handleSubmit = async () => {
   validateEmail()
   validatePassword()
 
-  if (errors.email || errors.password) {
+  if (errors.value.email || errors.value.password) {
     return
   }
 
   loading.value = true
 
   try {
-    const result = await authStore.login(formData.email, formData.password)
+    const result = await authStore.loginAction(formData.value.email, formData.value.password)
 
     if (result.success) {
       // 获取重定向路径
       const redirect = new URLSearchParams(window.location.search).get('redirect') || '/knowledge'
       router.push(redirect)
     } else {
-      errors.password = result.message || '登录失败，请检查账号密码'
+      errors.value.password = result.message || '登录失败，请检查账号密码'
     }
   } catch (error) {
-    errors.password = '登录失败，请稍后再试'
+    errors.value.password = '登录失败，请稍后再试'
     console.error('Login error:', error)
   } finally {
     loading.value = false
   }
 }
+
+// 社交登录
+const handleSocialLogin = (provider: string) => {
+  // 实际项目中需要实现社交登录逻辑
+  console.log(`Social login with ${provider}`)
+  // 在实际项目中，这里应该调用社交登录API
+}
+
+// 处理忘记密码
+const handleResetPassword = async () => {
+  // 实际项目中需要实现重置密码逻辑
+  console.log('Sending reset link to:', forgotEmail.value)
+  // 模拟发送重置链接
+  alert('重置链接已发送到您的邮箱！')
+  showForgotPasswordModal.value = false
+}
+
+// 从URL获取初始数据
+onMounted(() => {
+  const email = new URLSearchParams(window.location.search).get('email')
+  if (email) {
+    formData.value.email = email
+  }
+})
 </script>
 
 <style scoped>
@@ -407,6 +462,85 @@ const handleSubmit = async () => {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* 模态框样式 */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal {
+  background: white;
+  border-radius: 12px;
+  width: 400px;
+  max-width: 90%;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.5rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.modal-header h2 {
+  font-size: 1.5rem;
+  color: #1f2937;
+}
+
+.close-modal {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  cursor: pointer;
+  color: #6b7280;
+}
+
+.modal-content {
+  padding: 1.5rem;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.modal-cancel {
+  padding: 0.75rem 1.5rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+}
+
+.modal-confirm {
+  padding: 0.75rem 1.5rem;
+  background: #3b82f6;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
 /* 响应式设计 */
