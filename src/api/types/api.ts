@@ -3,6 +3,7 @@ export interface LoginResponse {
   email: string;
   username: string;
   token: string;
+  avatarUrl?: string;
 }
 
 export interface RegisterResponse {
@@ -10,6 +11,7 @@ export interface RegisterResponse {
   email: string;
   username: string;
   token: string;
+  avatarUrl?: string;
 }
 
 export interface Document {
@@ -19,9 +21,11 @@ export interface Document {
   content_type: string;
   category: string;
   tags: string[];
-  author_id: string;
+  author_id?: string;
   created_at: string;
   updated_at: string;
+  excerpt?: string;
+  size?: number;
 }
 
 export interface DocumentResponse {
@@ -83,31 +87,129 @@ export interface Category {
 export interface CategoryResponse {
   categories: Category[];
 }
-// src/types/api.ts
-export interface LoginResponse {
-  _id: string;
-  email: string;
-  username: string;
-  token: string;
+
+// 通用后端响应包装结构
+export interface ApiResponse<T> {
+  success: boolean;
+  code: number;
+  message: string;
+  data: T;
+  meta?: {
+    timestamp: string;
+    traceId?: string;
+  };
 }
 
-export interface RegisterResponse {
-  _id: string;
-  email: string;
-  username: string;
-  token: string;
-}
-// src/types/api.ts
-export interface LoginResponse {
-  _id: string;
-  email: string;
-  username: string;
-  token: string;
+// 顶部语义搜索 / 智能问答统一响应
+export interface SearchResultMetadata {
+  title: string;
+  tags?: string[];
+  category?: string;
 }
 
-export interface RegisterResponse {
+export interface SearchApiResultItem {
+  documentId: string;
+  score: number;
+  metadata?: SearchResultMetadata;
+}
+
+export interface SearchApiResponseData {
+  query: string;
+  answer: string;
+  results: SearchApiResultItem[];
+}
+
+/** 语义搜索单条结果 */
+export interface SearchResultItem {
+  _id: string;
+  title: string;
+  content: string;
+  content_type: string;
+  category: string;
+  tags: string[];
+  score?: number;
+  highlight?: { title?: string; content?: string };
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SemanticSearchResponse {
+  results: SearchResultItem[];
+  total: number;
+  query: string;
+}
+
+/** 搜索建议项 */
+export interface SearchSuggestion {
+  text: string;
+  type: 'document' | 'tag' | 'keyword';
+  id?: string;
+}
+
+/** 智能问答请求/响应（RAG） */
+export interface AskRequest {
+  question: string;
+  document_ids?: string[];
+  top_k?: number;
+}
+
+export interface AskResponse {
+  answer: string;
+  sources: { document_id: string; title: string; snippet?: string }[];
+}
+
+// 标签热度（标签云）
+export interface HotTag {
+  name: string;
+  count: number;
+}
+
+export interface HotTagResponse {
+  tags: HotTag[];
+}
+
+// 分类树节点
+export interface CategoryTreeNode {
+  id: string;
+  name: string;
+  parentId: string | null;
+  children?: CategoryTreeNode[];
+}
+
+// 统计与可视化
+export interface AnalyticsOverview {
+  documents: number;
+  notes: number;
+}
+
+export interface AnalyticsTrendPoint {
+  date: string;
+  documents: number;
+  notes: number;
+}
+
+// 知识图谱
+export interface GraphNode {
+  id: string;
+  label: string;
+  type: 'document' | 'tag' | 'category';
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+  type: string;
+}
+
+export interface GraphResponseData {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+// 用户个人信息
+export interface UserProfile {
   _id: string;
   email: string;
   username: string;
-  token: string;
+  avatarUrl?: string;
 }

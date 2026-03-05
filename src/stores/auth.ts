@@ -31,7 +31,6 @@ export const useAuthStore = defineStore('auth', () => {
 
       // 保存 token 到 localStorage
       saveAccessToken(response.token)
-      console.log('Token saved after login:', response.token) // 添加日志
 
       // 更新状态
       token.value = response.token
@@ -51,14 +50,19 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 新增：注册方法
-  const registerAction = async (username: string, email: string, password: string) => {
+  // 新增：注册方法（支持头像）
+  const registerAction = async (
+    username: string,
+    email: string,
+    password: string,
+    avatarFile?: File | null
+  ) => {
     loading.value = true
     error.value = null
 
     try {
       // 调用后端注册API
-      const response = await register({ username, email, password })
+      const response = await register({ username, email, password, avatarFile })
 
       // 保存 token 到 localStorage
       saveAccessToken(response.token)
@@ -68,7 +72,8 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = {
         id: response._id,
         email: response.email,
-        username: response.username
+        username: response.username,
+        avatarUrl: response.avatarUrl
       }
 
       return { success: true }
@@ -93,9 +98,9 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // 检查是否已登录
+  // 检查是否已登录（优先使用内存中的 token，兼容 localStorage）
   const isUserAuthenticated = computed(() => {
-    return isAuthenticated()
+    return !!token.value || isAuthenticated()
   })
 
   // 获取当前用户

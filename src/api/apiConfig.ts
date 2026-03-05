@@ -9,7 +9,6 @@ apiClient.interceptors.request.use(
   (config) => {
     // 在发送请求之前添加 token
     const token = localStorage.getItem('token');
-    console.log('Token in request interceptor:', token); // 添加日志
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }

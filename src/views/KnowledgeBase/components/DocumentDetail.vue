@@ -209,7 +209,7 @@ const saveDocument = async () => {
       content: editingDoc.value.content,
       content_type: editingDoc.value.content_type,
       category: editingDoc.value.category,
-      tags: editingDoc.value.tags
+      tags: editingDoc.value.tags,
     })
 
     ElMessage.success('文档保存成功')
@@ -264,20 +264,20 @@ const showVersionHistory = async () => {
         title: props.document.title,
         content: props.document.content,
         updated_at: props.document.updated_at,
-        summary: '最新版本'
+        summary: '最新版本',
       },
       {
         title: props.document.title,
         content: `# ${props.document.title}\n\n这是早期版本的内容...`,
         updated_at: new Date(Date.now() - 86400000).toISOString(),
-        summary: '昨天的修改'
+        summary: '昨天的修改',
       },
       {
         title: props.document.title,
         content: `# ${props.document.title}\n\n这是更早的版本...`,
         updated_at: new Date(Date.now() - 172800000).toISOString(),
-        summary: '两天前的修改'
-      }
+        summary: '两天前的修改',
+      },
     ]
     showVersionDialog.value = true
   } catch (error) {
@@ -288,20 +288,16 @@ const showVersionHistory = async () => {
 
 const viewVersion = (version: any) => {
   currentVersion.value = version
-n  showVersionContentDialog.value = true
+  showVersionContentDialog.value = true
 }
 
 const restoreVersion = async (version: any) => {
   try {
-    await ElMessageBox.confirm(
-      '确定要恢复到此版本吗？当前内容将被替换。',
-      '确认恢复',
-      {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning',
-      }
-    )
+    await ElMessageBox.confirm('确定要恢复到此版本吗？当前内容将被替换。', '确认恢复', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
 
     // 将版本内容应用到当前编辑文档
     editingDoc.value.content = version.content
@@ -340,10 +336,7 @@ const calculateDocumentSize = (content: string) => {
 // 初始化数据
 onMounted(async () => {
   try {
-    const [categoriesRes, tagsRes] = await Promise.all([
-      getCategories(),
-      getTags()
-    ])
+    const [categoriesRes, tagsRes] = await Promise.all([getCategories(), getTags()])
 
     availableCategories.value = categoriesRes.categories
     availableTags.value = tagsRes.tags

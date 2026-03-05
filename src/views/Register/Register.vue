@@ -22,7 +22,7 @@
             <span v-if="errors.username" class="error-message">{{ errors.username }}</span>
           </div>
 
-          <div class="input-group">
+        <div class="input-group">
             <label for="email">邮箱</label>
             <input
               id="email"
@@ -116,6 +116,20 @@
           <div class="brain-icon">🧠</div>
           <p>构建您的知识生态系统</p>
         </div>
+
+        <div class="input-group">
+          <label for="avatar">头像（可选）</label>
+          <div class="avatar-upload">
+            <input
+              id="avatar"
+              type="file"
+              accept="image/png,image/jpeg,image/jpg,image/webp"
+              @change="onAvatarChange"
+            />
+            <p class="avatar-hint">支持 JPG / PNG / WebP，大小不超过 2MB</p>
+          </div>
+          <span v-if="errors.avatar" class="error-message">{{ errors.avatar }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -135,6 +149,7 @@ const formData = reactive({
   email: '',
   password: '',
   confirmPassword: '',
+  avatarFile: null as File | null,
 })
 
 // 状态
@@ -149,8 +164,35 @@ const errors = reactive({
   email: '',
   password: '',
   confirmPassword: '',
+  avatar: '',
   terms: '', // 添加 terms 字段用于同意条款的验证
 })
+
+const MAX_AVATAR_SIZE = 2 * 1024 * 1024 // 2MB
+const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
+
+const onAvatarChange = (event: Event) => {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  errors.avatar = ''
+  formData.avatarFile = null
+
+  if (!file) return
+
+  if (!ALLOWED_AVATAR_TYPES.includes(file.type)) {
+    errors.avatar = '仅支持 JPG / PNG / WebP 格式的图片'
+    target.value = ''
+    return
+  }
+
+  if (file.size > MAX_AVATAR_SIZE) {
+    errors.avatar = '图片大小不能超过 2MB'
+    target.value = ''
+    return
+  }
+
+  formData.avatarFile = file
+}
 
 // 用户名验证
 const validateUsername = () => {
@@ -224,6 +266,7 @@ const handleSubmit = async () => {
       formData.username,
       formData.email,
       formData.password,
+      formData.avatarFile,
     )
 
     if (result.success) {
@@ -348,6 +391,16 @@ const handleSocialLogin = (provider: string) => {
 
 .input-group input.error {
   border-color: #ef4444;
+}
+
+.avatar-upload input[type='file'] {
+  font-size: 0.9rem;
+}
+
+.avatar-hint {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  color: #6b7280;
 }
 
 .password-input-wrapper {

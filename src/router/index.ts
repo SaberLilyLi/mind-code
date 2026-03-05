@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
 import Layout from '@/views/Layout.vue'
+import { getAccessToken } from '@/utils/auth'
 const routes = [
   {
     path: '/',
@@ -79,32 +79,15 @@ const router = createRouter({
   }
 })
 
-// 路由守卫
-router.beforeEach((to, from, next) => {
-  const authStore = useAuthStore()
+// 路由守卫：需要认证的页面未登录时重定向到登录页（直接基于 token 判断）
+router.beforeEach((to) => {
   const requiresAuth = to.meta.requiresAuth as boolean
-  const isLoginPage = to.name === 'Login'
+  if (!requiresAuth) return true
 
-  // 如果不需要认证，直接通过
-  if (!requiresAuth) {
-    next()
-    return
-  }
-  console.log('Route requires authentication:', authStore.isUserAuthenticated)
-  // 如果需要认证
-  if (authStore.isUserAuthenticated) {
-    // 已登录，允许访问
-    next()
-  } else {
-    // 未登录，重定向到登录页（但排除登录页本身）
-    console.log(isLoginPage)
-    if (!isLoginPage) {
-      next()
-    } else {
-      // 如果已经在登录页，允许通过（避免循环）
-      next()
-    }
-  }
+  const token = getAccessToken()
+  if (token) return true
+
+  return { name: 'Login', query: { redirect: to.fullPath } }
 })
 
 export default router

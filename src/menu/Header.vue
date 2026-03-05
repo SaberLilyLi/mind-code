@@ -1,26 +1,84 @@
 <template>
   <header class="header">
-    <div class="logo">
+    <router-link to="/knowledge" class="logo">
       <span class="icon">🧠</span>
-      <span>MindCore</span>
-    </div>
+      <span>MindCode</span>
+    </router-link>
     <div class="user-actions">
-      <span class="notification-icon">🔔</span>
-      <div class="user-avatar">
-        <img src="https://via.placeholder.com/36" alt="User" />
-      </div>
+      <el-tooltip :content="themeStore.isDark ? '切换为浅色' : '切换为深色'" placement="bottom">
+        <el-button
+          :icon="themeStore.isDark ? Sunny : Moon"
+          circle
+          text
+          @click="toggleTheme"
+          class="theme-btn"
+        />
+      </el-tooltip>
+      <el-dropdown trigger="click" @command="handleUserCommand">
+        <div class="user-trigger">
+          <div class="user-avatar">
+            <span class="avatar-text">{{ displayName }}</span>
+          </div>
+          <el-icon><ArrowDown /></el-icon>
+        </div>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item disabled>{{ userEmail }}</el-dropdown-item>
+            <el-dropdown-item divided command="settings">
+              <el-icon><Setting /></el-icon>
+              设置
+            </el-dropdown-item>
+            <el-dropdown-item command="logout">
+              <el-icon><SwitchButton /></el-icon>
+              退出登录
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </div>
   </header>
 </template>
 
-<script setup>
-// 用户信息获取逻辑（示例）
-const userName = 'John Doe'
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { useThemeStore } from '@/stores/theme'
+import { Sunny, Moon, ArrowDown, Setting, SwitchButton } from '@element-plus/icons-vue'
+
+const router = useRouter()
+const authStore = useAuthStore()
+const themeStore = useThemeStore()
+
+const displayName = computed(() => {
+  const u = authStore.getCurrentUserStore
+  if (!u) return '未登录'
+  return (u as { username?: string; email?: string }).username || (u as { email?: string }).email?.split('@')[0] || '用户'
+})
+
+const userEmail = computed(() => {
+  const u = authStore.getCurrentUserStore
+  return (u as { email?: string })?.email || ''
+})
+
+function toggleTheme() {
+  const next = themeStore.isDark ? 'light' : 'dark'
+  themeStore.setTheme(next)
+}
+
+function handleUserCommand(command: string) {
+  if (command === 'logout') {
+    authStore.logoutAction()
+    router.push('/login')
+  } else if (command === 'settings') {
+    router.push('/settings')
+  }
+}
 </script>
 
 <style scoped>
 .header {
-  background: #ffffff;
+  background: var(--color-background);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
   height: 60px;
   display: flex;
@@ -34,10 +92,16 @@ const userName = 'John Doe'
 .logo {
   font-weight: 700;
   font-size: 1.2rem;
-  color: #1e293b;
+  color: var(--color-heading);
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  text-decoration: none;
+}
+
+.logo:hover {
+  color: var(--color-heading);
+  opacity: 0.9;
 }
 
 .icon {
@@ -47,43 +111,40 @@ const userName = 'John Doe'
 .user-actions {
   display: flex;
   align-items: center;
-  gap: 1.2rem;
+  gap: 0.8rem;
 }
 
-.notification-icon {
-  position: relative;
-  font-size: 1.3rem;
-  color: #64748b;
+.theme-btn {
+  font-size: 1.1rem;
+}
+
+.user-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
 }
 
-.notification-icon::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 8px;
-  height: 8px;
-  background: #ef4444;
-  border-radius: 50%;
-  border: 1px solid white;
+.user-trigger:hover {
+  background: var(--color-background-mute);
 }
 
 .user-avatar {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #e2e8f0;
-  overflow: hidden;
+  background: var(--color-background-mute);
+  border: 1px solid var(--color-border);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #cbd5e0;
 }
 
-.user-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.avatar-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
 }
 </style>

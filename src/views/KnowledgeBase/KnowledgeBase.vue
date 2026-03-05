@@ -7,8 +7,11 @@
           v-model="searchQuery"
           placeholder="搜索文档、标签、关键词"
           prefix-icon="Search"
-          @input="handleSearch"
         />
+        <div class="search-actions">
+          <el-button type="primary" size="small" @click="handleQuery">查询</el-button>
+          <el-button size="small" @click="handleReset">重置</el-button>
+        </div>
       </div>
       <div class="action-buttons">
         <el-button type="primary" @click="showUploadDialog = true">
@@ -67,7 +70,7 @@
       </div>
 
       <!-- 中间内容区 - 文档列表 -->
-      <div class="content-area">
+      <div class="content-area" ref="contentAreaRef">
         <div class="view-controls">
           <el-radio-group v-model="viewMode" size="small">
             <el-radio-button label="card">卡片视图</el-radio-button>
@@ -161,6 +164,15 @@
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="viewMode === 'list' && total > pageSize" class="pagination-wrapper">
+          <el-pagination
+            :current-page="currentPage"
+            :page-size="pageSize"
+            layout="prev, pager, next, jumper"
+            :total="total"
+            @current-change="handlePageChange"
+          />
+        </div>
       </div>
 
       <!-- 右侧预览区 - 默认隐藏 -->
@@ -198,7 +210,7 @@
       </div>
     </div>
 
-    文档上传对话框
+    <!-- 文档上传对话框 -->
     <el-dialog v-model="showUploadDialog" title="上传文档" width="600px">
       <UploadDialog @upload-complete="onUploadComplete" @close="showUploadDialog = false" />
     </el-dialog>
@@ -216,7 +228,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Document,
@@ -227,23 +240,31 @@ import {
   ArrowDown,
   FolderOpened,
 } from '@element-plus/icons-vue'
-import { getDocuments, deleteDocument as apiDeleteDocument } from '@/api/document'
+import { getDocuments, updateDocument, deleteDocument as apiDeleteDocument } from '@/api/document'
 import { getTags } from '@/api/tag'
 import { getCategories } from '@/api/category'
 import { marked } from 'marked'
-// import UploadDialog from '@/views/KnowledgeBase/components/UploadDialog.vue'
-// import DocumentDetail from '@/views/KnowledgeBase/components/DocumentDetail.vue'
+import UploadDialog from '@/views/KnowledgeBase/components/UploadDialog.vue'
+import DocumentDetail from '@/views/KnowledgeBase/components/DocumentDetail.vue'
 
 // 数据状态
 const searchQuery = ref('')
 const viewMode = ref<'card' | 'list'>('card')
-const selectedDocument = ref(null)
+const selectedDocument = ref<any | null>(null)
 const showUploadDialog = ref(false)
 const showDetailDialog = ref(false)
-const currentDocument = ref(null)
-const documents = ref([])
+const currentDocument = ref<any | null>(null)
+const documents = ref<any[]>([])
 const tags = ref([])
 const categories = ref([])
+
+const currentPage = ref(1)
+const pageSize = ref(20)
+const total = ref(0)
+const contentAreaRef = ref<HTMLElement | null>(null)
+const isLoadingMore = ref(false)
+
+const route = useRoute()
 
 // 文件夹树配置
 const folderProps = {
@@ -264,29 +285,30 @@ const folders = ref([
   },
 ])
 
-// 过滤后的文档
-const filteredDocuments = computed(() => {
-  let result = documents.value
-
-  // 搜索过滤
-  if (searchQuery.value) {
-    const query = searchQuery.value.toLowerCase()
-    result = result.filter(
-      (doc) =>
-        doc.title.toLowerCase().includes(query) ||
-        doc.tags.some((tag) => tag.toLowerCase().includes(query)) ||
-        doc.content.toLowerCase().includes(query),
-    )
-  }
-
-  return result
-})
+// 过滤后的文档（当前已使用后端分页与搜索，这里直接返回列表）
+const filteredDocuments = computed(() => documents.value)
 
 // 方法
-const loadDocuments = async () => {
+const loadDocuments = async (options: { reset?: boolean; append?: boolean } = {}) => {
+  const { reset = false, append = false } = options
+  if (reset) {
+    currentPage.value = 1
+    if (!append) {
+      documents.value = []
+    }
+  }
   try {
-    const response = await getDocuments()
-    documents.value = response.documents
+    const response = await getDocuments({
+      keyword: searchQuery.value || undefined,
+      page: currentPage.value,
+      limit: pageSize.value,
+    })
+    total.value = response.total ?? response.documents.length ?? 0
+    if (append) {
+      documents.value = [...documents.value, ...response.documents]
+    } else {
+      documents.value = response.documents
+    }
   } catch (error) {
     ElMessage.error('加载文档失败')
     console.error(error)
@@ -296,7 +318,7 @@ const loadDocuments = async () => {
 const loadTags = async () => {
   try {
     const response = await getTags()
-    tags.value = response.tags
+    tags.value = response?.tags ?? []
   } catch (error) {
     ElMessage.error('加载标签失败')
     console.error(error)
@@ -306,7 +328,7 @@ const loadTags = async () => {
 const loadCategories = async () => {
   try {
     const response = await getCategories()
-    categories.value = response.categories
+    categories.value = response?.categories ?? []
 
     // 将分类添加到文件夹树
     const categoryNodes = response.categories.map((cat) => ({
@@ -328,6 +350,21 @@ const loadCategories = async () => {
 
 const handleSearch = () => {
   // 搜索已经在computed中处理
+}
+
+const handleQuery = () => {
+  loadDocuments({ reset: true })
+}
+
+const handleReset = () => {
+  searchQuery.value = ''
+  currentPage.value = 1
+  loadDocuments({ reset: true })
+}
+
+const handlePageChange = (page: number) => {
+  currentPage.value = page
+  loadDocuments()
 }
 
 const createNewFolder = () => {
@@ -383,16 +420,17 @@ const shareDocument = (doc) => {
 
 const saveDocument = async (doc) => {
   try {
-    // 模拟保存文档逻辑
-    const response = await fetch(`/api/documents/${doc._id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(doc),
-    })
-    if (!response.ok) throw new Error('保存失败')
+    const payload = {
+      title: doc.title,
+      content: doc.content,
+      content_type: doc.content_type,
+      category: doc.category,
+      tags: doc.tags,
+    }
+    await updateDocument(doc._id, payload)
 
     ElMessage.success('文档保存成功')
-    loadDocuments() // 重新加载文档列表
+    await loadDocuments() // 重新加载文档列表
   } catch (error) {
     ElMessage.error('保存文档失败')
     console.error(error)
@@ -486,16 +524,65 @@ const formatDate = (dateString: string) => {
 
 const onUploadComplete = () => {
   showUploadDialog.value = false
-  loadDocuments() // 上传完成后重新加载文档列表
+  loadDocuments({ reset: true }) // 上传完成后重新加载文档列表
 }
 
 const onDocumentUpdate = () => {
   showDetailDialog.value = false
-  loadDocuments() // 更新后重新加载文档列表
+  loadDocuments({ reset: true }) // 更新后重新加载文档列表
+}
+
+const openFromRoute = () => {
+  const id = route.query.openId as string | undefined
+  if (!id || !documents.value.length) return
+  const doc = documents.value.find((d) => d._id === id)
+  if (doc) {
+    selectDocument(doc)
+  }
+}
+
+const handleScroll = () => {
+  if (viewMode.value !== 'card') return
+  const el = contentAreaRef.value
+  if (!el || isLoadingMore.value) return
+  const threshold = 200
+  // 只有用户实际向下滚动了一段距离后才触发加载更多，避免初始渲染就自动触发
+  if (
+    el.scrollTop > 0 &&
+    el.scrollHeight - el.scrollTop - el.clientHeight < threshold &&
+    documents.value.length < total.value
+  ) {
+    isLoadingMore.value = true
+    currentPage.value += 1
+    loadDocuments({ append: true })
+      .catch((e) => {
+        console.error('加载更多文档失败', e)
+      })
+      .finally(() => {
+        isLoadingMore.value = false
+      })
+  }
 }
 
 onMounted(async () => {
-  await Promise.all([loadDocuments(), loadTags(), loadCategories()])
+  await Promise.all([loadDocuments({ reset: true }), loadTags(), loadCategories()])
+  openFromRoute()
+  if (contentAreaRef.value) {
+    contentAreaRef.value.addEventListener('scroll', handleScroll)
+  }
+})
+
+watch(
+  () => route.query.openId,
+  () => {
+    openFromRoute()
+  },
+)
+
+onUnmounted(() => {
+  if (contentAreaRef.value) {
+    contentAreaRef.value.removeEventListener('scroll', handleScroll)
+  }
 })
 </script>
 
@@ -518,6 +605,14 @@ onMounted(async () => {
 
 .search-container {
   width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .action-buttons {
@@ -643,6 +738,12 @@ onMounted(async () => {
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.pagination-wrapper {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .preview-panel {

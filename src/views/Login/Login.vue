@@ -112,7 +112,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
@@ -177,9 +177,7 @@ const handleSubmit = async () => {
     const result = await authStore.loginAction(formData.value.email, formData.value.password)
 
     if (result.success) {
-      // 获取重定向路径
-      const redirect = new URLSearchParams(window.location.search).get('redirect') || '/knowledge'
-      console.log(result.success, redirect)
+      const redirect = (router.currentRoute.value.query.redirect as string) || '/knowledge'
       router.push(redirect)
     } else {
       errors.value.password = result.message || '登录失败，请检查账号密码'
@@ -210,10 +208,15 @@ const handleResetPassword = async () => {
 
 // 从URL获取初始数据
 onMounted(() => {
-  const email = new URLSearchParams(window.location.search).get('email')
-  if (email) {
-    formData.value.email = email
+  // 如果已登录，直接跳转到目标页或首页
+  if (authStore.isUserAuthenticated.value) {
+    const redirect = (router.currentRoute.value.query.redirect as string) || '/knowledge'
+    router.replace(redirect)
+    return
   }
+
+  const email = new URLSearchParams(window.location.search).get('email')
+  if (email) formData.value.email = email
 })
 </script>
 

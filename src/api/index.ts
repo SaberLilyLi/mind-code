@@ -34,9 +34,9 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // 未认证，清除 token 并重定向
-      localStorage.removeItem('token');
-      window.location.href = '/login';
+      // 未认证：仅打日志，暂不自动清除 token，避免刚登录成功就被清掉
+      console.warn('API 401. URL:', error.config?.url);
+      // 如需在 token 过期时登出，可以在这里结合后端错误码做更精细的处理
     }
     return Promise.reject(error);
   }

@@ -1,51 +1,84 @@
 import api from './index';
-import type { Document, DocumentResponse } from '@/api/types/api';
+import { withApiPrefix } from './path';
+import type { ApiResponse, Document, DocumentResponse } from '@/api/types/api';
 
-// 创建新文档
+const unwrap = <T>(resp: ApiResponse<T>): T => {
+  if (!resp.success) {
+    throw new Error(resp.message || '请求失败');
+  }
+  return resp.data;
+};
+
+// 创建新文档（POST /api/documents）
 export const createDocument = async (documentData: {
   title: string;
   content: string;
   content_type?: string;
   category?: string;
   tags?: string[];
+  sourceFileId?: string;
 }): Promise<Document> => {
-  const response = await api.post<Document>('/documents', documentData);
-  return response.data;
+  const { data } = await api.post<ApiResponse<Document>>(withApiPrefix('/documents'), documentData);
+  return unwrap(data);
 };
 
-// 获取所有文档
+// 文档查询（POST /api/documents/query）
 export const getDocuments = async (params?: {
+  keyword?: string;
   category?: string;
   tags?: string[];
-  limit?: number;
+  sortBy?: string;
+  order?: 'asc' | 'desc';
   page?: number;
+  limit?: number;
 }): Promise<DocumentResponse> => {
-  const response = await api.get<DocumentResponse>('/documents', { params });
-  return response.data;
+  const body = {
+    keyword: params?.keyword,
+    category: params?.category,
+    tags: params?.tags,
+    sortBy: params?.sortBy,
+    order: params?.order,
+    page: params?.page ?? 1,
+    limit: params?.limit ?? 20,
+  };
+  const { data } = await api.post<ApiResponse<DocumentResponse>>(withApiPrefix('/documents/query'), body);
+  return unwrap(data);
 };
 
-// 获取单个文档
+// 获取单个文档详情（GET /api/documents/:id）
 export const getDocument = async (id: string): Promise<Document> => {
-  const response = await api.get<Document>(`/documents/${id}`);
-  return response.data;
+  const { data } = await api.get<ApiResponse<Document>>(withApiPrefix(`/documents/${id}`));
+  return unwrap(data);
 };
 
-// 更新文档
+// 更新文档（PUT /api/documents/:id）
 export const updateDocument = async (
   id: string,
   documentData: {
-    title: string;
-    content: string;
+    title?: string;
+    content?: string;
     content_type?: string;
     category?: string;
     tags?: string[];
   }
 ): Promise<Document> => {
-  const response = await api.put<Document>(`/documents/${id}`, documentData);
-  return response.data;
+  const { data } = await api.put<ApiResponse<Document>>(withApiPrefix(`/documents/${id}`), documentData);
+  return unwrap(data);
 };
 
-// 删除文档
+// 删除文档（DELETE /api/documents/:id）
 export const deleteDocument = async (id: string): Promise<void> => {
-  await api.delete(`/documents/${id}`);
+  await api.delete(withApiPrefix(`/documents/${id}`));
+};
+
+// 导出文档列表（POST /api/documents/export）—— 同步返回 Blob 由调用方处理
+export const exportDocuments = async (payload: {
+  scope?: 'all' | 'currentFilter';
+  format?: string;
+  filters?: unknown;
+}): Promise<Blob> => {
+  const response = await api.post(withApiPrefix('/documents/export'), payload, {
+    responseType: 'blob',
+  });
+  return response.data as Blob;
 };
