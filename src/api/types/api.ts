@@ -22,10 +22,18 @@ export interface Document {
   category: string;
   tags: string[];
   author_id?: string;
+  author_name?: string;
+  author_email?: string;
   created_at: string;
   updated_at: string;
   excerpt?: string;
   size?: number;
+  // 访问控制与共享
+  visibility?: 'private' | 'public' | 'restricted';
+  public_expire_at?: string | null;
+  shared_with_emails?: string[];
+  // 关联文件信息
+  file_name?: string;
 }
 
 export interface DocumentResponse {

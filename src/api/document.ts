@@ -82,3 +82,14 @@ export const exportDocuments = async (payload: {
   });
   return response.data as Blob;
 };
+
+// 导出单个文档文件（POST /api/documents/:id/export）
+export const downloadDocumentFile = async (
+  id: string,
+  format = 'original',
+): Promise<Blob> => {
+  const response = await api.post(withApiPrefix(`/documents/${id}/export`), { format }, {
+    responseType: 'blob',
+  });
+  return response.data as Blob;
+};

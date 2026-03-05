@@ -3,11 +3,7 @@
     <!-- 顶部导航栏 -->
     <div class="top-nav">
       <div class="search-container">
-        <el-input
-          v-model="searchQuery"
-          placeholder="搜索文档、标签、关键词"
-          prefix-icon="Search"
-        />
+        <el-input v-model="searchQuery" placeholder="搜索文档、标签、关键词" prefix-icon="Search" />
         <div class="search-actions">
           <el-button type="primary" size="small" @click="handleQuery">查询</el-button>
           <el-button size="small" @click="handleReset">重置</el-button>
@@ -126,7 +122,13 @@
           class="document-list"
           @row-click="selectDocument"
         >
-          <el-table-column prop="title" label="标题" width="300" />
+          <el-table-column prop="title" label="标题" width="300">
+            <template #default="scope">
+              <a class="file-link" href="javascript:;" @click.stop="handleDownload(scope.row)">
+                {{ scope.row.title }}
+              </a>
+            </template>
+          </el-table-column>
           <el-table-column label="标签">
             <template #default="scope">
               <el-tag
@@ -197,6 +199,24 @@
               <span class="meta-label">最后修改：</span>
               <span>{{ formatDate(selectedDocument.updated_at) }}</span>
             </div>
+            <div class="meta-item">
+              <span class="meta-label">上传人：</span>
+              <span>{{ selectedDocument.author_name || selectedDocument.author_email || '未知' }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">访问权限：</span>
+              <span>{{ formatVisibility(selectedDocument) }}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">文件名：</span>
+              <a class="file-link" href="javascript:;" @click="handleDownload(selectedDocument)">
+                {{ selectedDocument.file_name || selectedDocument.title }}
+              </a>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">大小：</span>
+              <span>{{ formatSize(selectedDocument) }}</span>
+            </div>
           </div>
           <div class="preview-body">
             <div v-html="renderMarkdown(selectedDocument.content)"></div>
@@ -240,7 +260,7 @@ import {
   ArrowDown,
   FolderOpened,
 } from '@element-plus/icons-vue'
-import { getDocuments, updateDocument, deleteDocument as apiDeleteDocument } from '@/api/document'
+import { getDocuments, getDocument, downloadDocumentFile, updateDocument, deleteDocument as apiDeleteDocument } from '@/api/document'
 import { getTags } from '@/api/tag'
 import { getCategories } from '@/api/category'
 import { marked } from 'marked'
@@ -462,17 +482,29 @@ const filterByTag = (tagName: string) => {
   searchQuery.value = tagName
 }
 
-const selectDocument = (doc) => {
-  selectedDocument.value = doc
+const selectDocument = async (doc: any) => {
+  try {
+    const full = await getDocument(doc._id)
+    selectedDocument.value = full
+  } catch (error) {
+    ElMessage.error('加载文档详情失败')
+    console.error(error)
+  }
 }
 
 const closePreview = () => {
   selectedDocument.value = null
 }
 
-const editDocument = (doc) => {
-  currentDocument.value = { ...doc }
-  showDetailDialog.value = true
+const editDocument = async (doc: any) => {
+  try {
+    const full = await getDocument(doc._id)
+    currentDocument.value = full
+    showDetailDialog.value = true
+  } catch (error) {
+    ElMessage.error('加载文档详情失败')
+    console.error(error)
+  }
 }
 
 const previewDocument = (doc) => {
@@ -520,6 +552,43 @@ const formatDate = (dateString: string) => {
     hour: '2-digit',
     minute: '2-digit',
   })
+}
+
+const formatVisibility = (doc: any) => {
+  if (doc.visibility === 'public') {
+    if (doc.public_expire_at) {
+      return `公开至 ${formatDate(doc.public_expire_at)}`
+    }
+    return '公开'
+  }
+  if (doc.visibility === 'restricted') {
+    const count = (doc.shared_with_emails || []).length
+    return `指定人可见（${count} 人）`
+  }
+  return '私有'
+}
+
+const formatSize = (doc: any) => {
+  const size = doc.size
+  if (!size || size <= 0) return '未知'
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(2)} KB`
+  return `${(size / (1024 * 1024)).toFixed(2)} MB`
+}
+
+const handleDownload = async (doc: any) => {
+  try {
+    const blob = await downloadDocumentFile(doc._id)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = doc.file_name || `${doc.title || 'document'}`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    ElMessage.error('文件下载失败')
+    console.error(e)
+  }
 }
 
 const onUploadComplete = () => {

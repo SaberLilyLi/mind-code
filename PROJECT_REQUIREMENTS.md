@@ -119,6 +119,13 @@
   - `query`：搜索关键字 / 问句。
   - `createdAt`：搜索时间。
 
+- **DocumentShare**（文档定向共享）
+  - `documentId`：被共享的文档 ID。
+  - `ownerId`：发起共享的用户 ID（一般为文档作者）。
+  - `targetUserId`：被共享的目标用户 ID。
+  - `expiresAt`：共享失效时间（最大为创建时间 + 30 天）。
+  - `createdAt`：共享创建时间。
+
 ---
 
 ### 五、功能需求与后端接口映射
@@ -162,8 +169,8 @@
   - 接口：`/documents` 系列（详情见 API 文档）。
   - 功能要点：
     - `POST /documents`：创建文档（支持后续扩展上传元数据）。
-    - `POST /documents/query`：复杂查询、分页、过滤、排序，支持模式（默认/收藏/最近/已归档）与按标签、名称、上传用户过滤。
-    - `GET /documents/:id`：详情。
+    - `POST /documents/query`：复杂查询、分页、过滤、排序，支持模式（默认/收藏/最近/已归档）与按标签、名称、上传用户过滤，仅返回列表元数据，不包含全文内容。
+    - `GET /documents/:id`：详情，返回完整文档内容，用于预览与编辑。
     - `PUT /documents/:id`：更新。
     - `PUT /documents/:id/visibility`：设置文档可见性与公开时间窗口。
     - `DELETE /documents/:id`：删除。
@@ -172,6 +179,7 @@
     - 文档默认 `visibility = private`，仅作者本人与管理员可访问。
     - 作者可设置 `visibility = public` 并指定 `publicFrom/publicTo`，在时间窗口内文档对所有用户可见。
     - 管理员可以对公开文档进行“禁止公开”处理（`publicBlocked = true`），即使作者设置为 public 也不再对普通用户展示。
+    - 作者还可以通过 `DocumentShare` 针对指定用户做“定向共享”，共享时长最大 30 天，到期自动失效。
   - 用户级视图与元数据：
     - 通过 `UserDocumentMeta` 记录用户与文档之间的关系：收藏、归档、最近访问时间等。
     - 前端“默认查询 / 收藏 / 最近 / 已归档”四个视图均基于同一文档集合，通过 `mode` 字段和 `UserDocumentMeta` 进行区分。

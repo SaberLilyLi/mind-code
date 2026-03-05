@@ -16,7 +16,6 @@
         <input
           ref="fileInputRef"
           type="file"
-          multiple
           accept=".md,.markdown,.txt,.pdf,.doc,.docx"
           @change="handleFileSelect"
           style="display: none"
@@ -134,6 +133,21 @@ const documentMetadata = ref({
   category: '',
 })
 
+const resetForm = () => {
+  selectedFiles.value = []
+  documentMetadata.value = {
+    title: '',
+    tags: [],
+    category: '',
+  }
+  uploadProgress.value = 0
+  uploadStatus.value = ''
+  uploadMessage.value = ''
+  if (fileInputRef.value) {
+    fileInputRef.value.value = ''
+  }
+}
+
 // 方法
 const triggerFileInput = () => {
   if (fileInputRef.value) {
@@ -167,15 +181,11 @@ const handleFileSelect = (e: Event) => {
 }
 
 const processFiles = (files: FileList) => {
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i]
-    selectedFiles.value.push(file)
-
-    // 设置默认标题
-    if (!documentMetadata.value.title) {
-      documentMetadata.value.title = file.name.replace(/\.[^/.]+$/, '') // 去掉扩展名
-    }
-  }
+  if (!files.length) return
+  const file = files[0]
+  selectedFiles.value = [file]
+  // 重置并设置默认标题
+  documentMetadata.value.title = file.name.replace(/\.[^/.]+$/, '') // 去掉扩展名
 }
 
 const removeFile = (index: number) => {
@@ -200,36 +210,35 @@ const startUpload = async () => {
   uploadProgress.value = 0
 
   try {
-    for (let i = 0; i < selectedFiles.value.length; i++) {
-      const file = selectedFiles.value[i]
-      uploadMessage.value = `正在上传: ${file.name} (${i + 1}/${selectedFiles.value.length})`
+    const file = selectedFiles.value[0]
+    uploadMessage.value = `正在上传: ${file.name}`
 
-      // 模拟上传进度
-      for (let j = 0; j <= 100; j += 10) {
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        uploadProgress.value = j
-      }
-
-      // 读取文件内容
-      const content = await readFileAsText(file)
-
-      // 创建文档
-      await createDocument({
-        title: documentMetadata.value.title || file.name,
-        content,
-        content_type: file.type || getFileTypeFromExtension(file.name),
-        tags: documentMetadata.value.tags,
-        category: documentMetadata.value.category,
-      })
+    // 模拟上传进度
+    for (let j = 0; j <= 100; j += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      uploadProgress.value = j
     }
+
+    // 读取文件内容
+    const content = await readFileAsText(file)
+
+    // 创建文档
+    await createDocument({
+      title: documentMetadata.value.title || file.name,
+      content,
+      content_type: file.type || getFileTypeFromExtension(file.name),
+      tags: documentMetadata.value.tags,
+      category: documentMetadata.value.category,
+    })
 
     uploadStatus.value = 'success'
     uploadMessage.value = '上传完成!'
 
-    // 通知父组件上传完成
+    // 清空并通知父组件上传完成
     setTimeout(() => {
+      resetForm()
       emit('upload-complete')
-    }, 1000)
+    }, 800)
   } catch (error) {
     console.error('上传失败:', error)
     uploadStatus.value = 'exception'

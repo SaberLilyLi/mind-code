@@ -284,10 +284,16 @@ async function saveProfile() {
 
   // 密码修改校验：只要任意一个密码字段填写，就要求全部填写且一致
   const hasPasswordChange =
-    profileForm.value.currentPassword || profileForm.value.newPassword || profileForm.value.confirmPassword
+    profileForm.value.currentPassword ||
+    profileForm.value.newPassword ||
+    profileForm.value.confirmPassword
 
   if (hasPasswordChange) {
-    if (!profileForm.value.currentPassword || !profileForm.value.newPassword || !profileForm.value.confirmPassword) {
+    if (
+      !profileForm.value.currentPassword ||
+      !profileForm.value.newPassword ||
+      !profileForm.value.confirmPassword
+    ) {
       ElMessage.error('修改密码需填写当前密码、新密码和确认密码')
       return
     }
@@ -340,6 +346,9 @@ onMounted(() => {
   max-width: 640px;
   margin: 0 auto;
   padding: 24px;
+  overflow-y: auto;
+  height: 100%;
+  box-sizing: border-box;
 }
 
 .page-title {

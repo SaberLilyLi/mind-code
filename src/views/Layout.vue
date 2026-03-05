@@ -31,8 +31,8 @@ import Sidebar from '@/menu/Sidebar.vue'
 
 .content {
   flex: 1;
-  overflow: auto;
   background-color: #f8fafc;
   padding: 1rem;
+  box-sizing: border-box;
 }
 </style>
