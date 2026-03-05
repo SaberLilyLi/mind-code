@@ -30,6 +30,7 @@
           :rows="20"
           placeholder="在这里输入文档内容..."
           class="content-editor"
+          @input="onContentInput"
         />
       </div>
       <div v-else class="preview-mode">
@@ -92,6 +93,34 @@
           <span>{{ calculateDocumentSize(editingDoc.content) }}</span>
         </div>
       </div>
+      <div class="meta-row">
+        <div class="meta-item">
+          <span class="meta-label">文件名：</span>
+          <template v-if="editingDoc.file_name || newFileName">
+            <a class="file-link" href="javascript:;" @click="handleDownload">
+              {{ newFileName || editingDoc.file_name }}
+            </a>
+            <el-button text size="small" type="danger" @click="removeFile">删除文件</el-button>
+          </template>
+          <span v-else>无文件</span>
+        </div>
+        <div class="meta-item">
+          <el-button
+            v-if="!editingDoc.file_name && !newFileName"
+            size="small"
+            @click="triggerFileSelect"
+          >
+            上传新文件
+          </el-button>
+          <input
+            ref="fileInputRef"
+            type="file"
+            accept=".md,.markdown,.txt,.pdf,.doc,.docx"
+            style="display: none"
+            @change="handleNewFile"
+          />
+        </div>
+      </div>
     </div>
 
     <!-- 版本历史对话框 -->
@@ -131,7 +160,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getDocument, updateDocument } from '@/api/document'
+import { downloadDocumentFile, saveDocument as saveDocumentApi } from '@/api/document'
 import { getCategories } from '@/api/category'
 import { getTags } from '@/api/tag'
 import { marked } from 'marked'
@@ -143,6 +172,7 @@ const emit = defineEmits(['update', 'close'])
 // 引用
 const titleInputRef = ref<HTMLInputElement>()
 const tagInputRef = ref<HTMLInputElement>()
+const fileInputRef = ref<HTMLInputElement | null>(null)
 
 // 状态变量
 const isEditing = ref(false)
@@ -156,9 +186,24 @@ const currentVersion = ref(null)
 const availableCategories = ref([])
 const availableTags = ref([])
 const documentVersions = ref([])
+const contentTouched = ref(false)
+const newFileName = ref<string | null>(null)
 
-// 编辑中的文档数据
-const editingDoc = ref({ ...props.document })
+// 编辑中的文档数据（确保文件名字段有值，兼容后端不同命名）
+const initialFileName =
+  (props.document as any).file_name ||
+  (props.document as any).fileName ||
+  ''
+
+const editingDoc = ref({
+  ...props.document,
+  file_name: initialFileName,
+})
+
+// 统一获取文档 ID，兼容 _id / id
+const getDocumentId = () => {
+  return (editingDoc.value as any)._id || (editingDoc.value as any).id
+}
 
 // 渲染后的内容
 const renderedContent = computed(() => {
@@ -196,6 +241,10 @@ const finishEditTitle = () => {
   isEditingTitle.value = false
 }
 
+const onContentInput = () => {
+  contentTouched.value = true
+}
+
 const saveDocument = async () => {
   if (!editingDoc.value.title.trim()) {
     ElMessage.error('文档标题不能为空')
@@ -204,13 +253,23 @@ const saveDocument = async () => {
 
   saving.value = true
   try {
-    await updateDocument(props.document._id, {
+    const payload: any = {
       title: editingDoc.value.title,
-      content: editingDoc.value.content,
       content_type: editingDoc.value.content_type,
       category: editingDoc.value.category,
       tags: editingDoc.value.tags,
-    })
+    }
+    if (contentTouched.value) {
+      payload.content = editingDoc.value.content
+    }
+
+    const id = getDocumentId()
+    if (!id) {
+      ElMessage.error('文档 ID 缺失，无法保存')
+      return
+    }
+
+    await saveDocumentApi(id, payload)
 
     ElMessage.success('文档保存成功')
     emit('update')
@@ -220,6 +279,50 @@ const saveDocument = async () => {
   } finally {
     saving.value = false
   }
+}
+
+const triggerFileSelect = () => {
+  fileInputRef.value?.click()
+}
+
+const handleNewFile = (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    editingDoc.value.content = (e.target?.result as string) || ''
+    newFileName.value = file.name
+    contentTouched.value = true
+  }
+  reader.readAsText(file)
+}
+
+const handleDownload = async () => {
+  try {
+    const id = getDocumentId()
+    if (!id) {
+      ElMessage.error('文档 ID 缺失，无法下载')
+      return
+    }
+    const blob = await downloadDocumentFile(id)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = editingDoc.value.file_name || editingDoc.value.title || 'document'
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    ElMessage.error('文件下载失败')
+    console.error(e)
+  }
+}
+
+const removeFile = () => {
+  editingDoc.value.file_name = ''
+  newFileName.value = null
+  contentTouched.value = true
 }
 
 const showTagInput = () => {

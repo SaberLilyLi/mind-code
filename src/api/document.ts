@@ -66,6 +66,21 @@ export const updateDocument = async (
   return unwrap(data);
 };
 
+// 编辑页保存（POST /api/documents/:id/save）
+export const saveDocument = async (
+  id: string,
+  payload: {
+    title?: string;
+    content?: string;
+    content_type?: string;
+    category?: string;
+    tags?: string[];
+  }
+): Promise<Document> => {
+  const { data } = await api.post<ApiResponse<Document>>(withApiPrefix(`/documents/${id}/save`), payload);
+  return unwrap(data);
+};
+
 // 删除文档（DELETE /api/documents/:id）
 export const deleteDocument = async (id: string): Promise<void> => {
   await api.delete(withApiPrefix(`/documents/${id}`));
