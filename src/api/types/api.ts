@@ -16,6 +16,14 @@ export interface RegisterResponse {
   role?: 'admin' | 'user' | 'viewer';
 }
 
+/** 文档列表/详情中的上传人信息（query 接口必返） */
+export interface DocumentUploader {
+  id?: string;
+  username?: string;
+  email?: string;
+  avatarUrl?: string;
+}
+
 export interface Document {
   _id: string;
   title: string;
@@ -26,6 +34,8 @@ export interface Document {
   author_id?: string;
   author_name?: string;
   author_email?: string;
+  /** 上传人信息（列表 query 返回） */
+  uploader?: DocumentUploader;
   created_at: string;
   updated_at: string;
   excerpt?: string;
@@ -33,11 +43,19 @@ export interface Document {
   // 访问控制与共享
   visibility?: 'private' | 'public' | 'restricted';
   public_expire_at?: string | null;
+  /** 公开开始时间（ISO 或时间戳毫秒），与 publicTo 组成公开时间窗口 */
+  publicFrom?: string | number | null;
+  /** 公开结束时间；不传或清除表示长期公开 */
+  publicTo?: string | number | null;
+  /** 是否禁止对外公开（仅管理员可设） */
+  publicBlocked?: boolean;
   shared_with_emails?: string[];
   // 关联文件信息
   file_name?: string;
   // 文件描述 / 备注
   description?: string;
+  // 当前用户是否可编辑（列表/详情返回）：'Y' | 'N' 或 boolean，仅 user 角色时按此字段判断
+  canEdit?: string | boolean;
 }
 
 export interface DocumentResponse {

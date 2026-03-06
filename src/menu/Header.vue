@@ -14,6 +14,9 @@
           class="theme-btn"
         />
       </el-tooltip>
+      <el-tag :type="roleTagType" size="small" class="role-tag">
+        {{ roleLabel }}
+      </el-tag>
       <el-dropdown trigger="click" @command="handleUserCommand">
         <div class="user-trigger">
           <div class="user-avatar">
@@ -59,6 +62,43 @@ const displayName = computed(() => {
 const userEmail = computed(() => {
   const u = authStore.getCurrentUserStore
   return (u as { email?: string })?.email || ''
+})
+
+const userRole = computed(() => {
+  // 优先从 store 获取
+  const u = authStore.getCurrentUserStore
+  if ((u as { role?: string })?.role) {
+    return (u as { role?: string }).role as string
+  }
+  // fallback: 从 token 解析
+  const token = localStorage.getItem('token')
+  if (token) {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]))
+      if (payload.role) return payload.role as string
+    } catch (e) {
+      console.error('Failed to parse token for role:', e)
+    }
+  }
+  return 'user'
+})
+
+const roleLabel = computed(() => {
+  const labels: Record<string, string> = {
+    admin: '管理员',
+    user: '用户',
+    viewer: '访客',
+  }
+  return labels[userRole.value] || '用户'
+})
+
+const roleTagType = computed(() => {
+  const types: Record<string, string> = {
+    admin: 'danger',
+    user: 'primary',
+    viewer: 'info',
+  }
+  return types[userRole.value] || 'primary'
 })
 
 function toggleTheme() {
@@ -146,5 +186,9 @@ function handleUserCommand(command: string) {
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text);
+}
+
+.role-tag {
+  font-weight: 500;
 }
 </style>

@@ -64,8 +64,7 @@
               v-model="documentMetadata.tags"
               multiple
               filterable
-              allow-create
-              placeholder="请选择或创建标签"
+              placeholder="请选择标签"
               style="width: 100%"
             >
               <el-option

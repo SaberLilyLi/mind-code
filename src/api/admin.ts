@@ -2,21 +2,34 @@ import api from './index';
 import { withApiPrefix } from './path';
 import type { ApiResponse } from '@/api/types/api';
 
-// 用户列表与详情
+// 用户列表与详情（对齐 API_DOCUMENTATION.md § 二.4）
 
 export interface AdminUserSummary {
   _id: string;
   email: string;
   username: string;
   role: 'admin' | 'user' | 'viewer';
+  avatarUrl?: string;
+  createdAt?: string;
+}
+
+export interface AdminUsersQueryResult {
+  users: AdminUserSummary[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
 export const queryAdminUsers = async (payload?: {
-  role?: 'admin' | 'user' | 'viewer';
+  role?: 'admin' | 'user' | 'viewer' | ('admin' | 'user' | 'viewer')[];
+  username?: string;
+  email?: string;
   keyword?: string;
-}): Promise<AdminUserSummary[]> => {
-  const { data } = await api.post<ApiResponse<AdminUserSummary[]>>(
-    withApiPrefix('/admin/users/query'),
+  page?: number;
+  limit?: number;
+}): Promise<AdminUsersQueryResult> => {
+  const { data } = await api.post<ApiResponse<AdminUsersQueryResult>>(
+    withApiPrefix('admin/users/query'),
     payload || {},
   );
   if (!data.success) {
@@ -43,7 +56,7 @@ export const getAdminUserDetail = async (
   payload?: { includeActivityLogs?: boolean; includePreviewLogs?: boolean },
 ): Promise<AdminUserDetail> => {
   const { data } = await api.post<ApiResponse<AdminUserDetail>>(
-    withApiPrefix(`/admin/users/${userId}/detail`),
+    withApiPrefix(`admin/users/${userId}/detail`),
     payload || {},
   );
   if (!data.success) {
@@ -60,7 +73,7 @@ export const queryPreviewQuotaRequests = async (payload?: {
   viewerName?: string;
 }): Promise<any[]> => {
   const { data } = await api.post<ApiResponse<any[]>>(
-    withApiPrefix('/admin/preview-quota/requests/query'),
+    withApiPrefix('admin/preview-quota/requests/query'),
     payload || {},
   );
   if (!data.success) {
@@ -80,7 +93,7 @@ export const approvePreviewQuotaRequest = async (
   },
 ): Promise<any> => {
   const { data } = await api.post<ApiResponse<any>>(
-    withApiPrefix(`/admin/preview-quota/requests/${id}/approve`),
+    withApiPrefix(`admin/preview-quota/requests/${id}/approve`),
     payload,
   );
   if (!data.success) {
@@ -94,7 +107,7 @@ export const rejectPreviewQuotaRequest = async (
   payload?: { decisionComment?: string },
 ): Promise<any> => {
   const { data } = await api.post<ApiResponse<any>>(
-    withApiPrefix(`/admin/preview-quota/requests/${id}/reject`),
+    withApiPrefix(`admin/preview-quota/requests/${id}/reject`),
     payload || {},
   );
   if (!data.success) {
@@ -110,7 +123,7 @@ export const updateViewerRole = async (
   payload: { mode: 'temporary' | 'permanent'; temporaryUntil?: string; decisionComment?: string },
 ): Promise<void> => {
   const { data } = await api.post<ApiResponse<unknown>>(
-    withApiPrefix(`/admin/viewers/${viewerId}/update-role`),
+    withApiPrefix(`admin/viewers/${viewerId}/update-role`),
     payload,
   );
   if (!data.success) {
@@ -123,7 +136,7 @@ export const updateViewerPreviewConfig = async (
   payload: { dailyLimit?: number; cooldownUntil?: string; comment?: string },
 ): Promise<any> => {
   const { data } = await api.post<ApiResponse<any>>(
-    withApiPrefix(`/admin/viewers/${viewerId}/update-preview-config`),
+    withApiPrefix(`admin/viewers/${viewerId}/update-preview-config`),
     payload,
   );
   if (!data.success) {

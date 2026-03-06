@@ -44,7 +44,8 @@
   - 文件字段（可选）:
     - `avatar` (file, 可选): 头像图片（`jpg` / `png` / `webp`），大小不超过 2MB。
 - **响应**:
-  - 成功: 返回用户信息（含可选 `avatarUrl`）和 JWT 令牌。
+  - 成功: 返回用户基础信息、角色以及 JWT 令牌：
+    - `_id`、`email`、`username`、`role`、`token`，以及可选的 `avatarUrl`。
   - 失败: 返回错误信息（如图片格式/大小不符合、邮箱已存在等）。
 
 ### POST /api/auth/login
@@ -55,7 +56,9 @@
   - `email` (string, 必填): 用户的邮箱地址。
   - `password` (string, 必填): 用户的密码。
 - **响应**:
-  - 成功: 返回用户信息和 JWT 令牌。
+  - 成功: 返回用户基础信息、角色以及 JWT 令牌：
+    - `_id`、`email`、`username`、`role`、`token`。
+    - 前端可根据 `role` 渲染不同菜单和权限（如 admin 后台入口、viewer 受限操作提示等）。
   - 失败: 返回错误信息。
 
 ### POST /api/auth/logout
@@ -251,13 +254,20 @@
 
 #### POST /api/admin/users/query
 
-- **描述**：管理员按条件查询系统中的 user 和 viewer 列表。
+- **描述**：管理员按条件查询系统中的 user 和 viewer 用户列表，支持按权限、用户名、邮箱筛选及分页。
 - **权限**：私有（仅 `admin`）
 - **请求体（JSON，可选）**：
-  - `role` (string, 可选)：`user` | `viewer` | `admin`。
-  - `keyword` (string, 可选)：用户名/邮箱模糊搜索。
+  - `role` (string | array&lt;string&gt;, 可选)：按角色过滤。单值：`user` | `viewer` | `admin`；数组时匹配其中任一角色。
+  - `username` (string, 可选)：用户名模糊搜索（不区分大小写）。
+  - `email` (string, 可选)：邮箱模糊搜索（不区分大小写）。
+  - `keyword` (string, 可选)：关键字，同时模糊匹配用户名和邮箱（与 `username`/`email` 可同时使用，条件为 AND）。
+  - `page` (number, 可选)：页码，默认 1。
+  - `limit` (number, 可选)：每页条数，默认 20，最大 100。
 - **响应**：
-  - 成功：返回用户列表，每项包含基础信息和角色等。
+  - 成功：`data` 包含：
+    - `users` (array)：用户列表，每项含 `_id`、`email`、`username`、`role`、`avatarUrl`、`createdAt`，不包含 `password`。
+    - `total`：符合条件的总条数。
+    - `page`、`limit`：当前页码与每页条数。
 
 #### POST /api/admin/users/:userId/detail
 
@@ -330,17 +340,12 @@
   - `limit` (number, 可选)：每页条数，默认 20，前端可提供 10/20/30/50/100 等选项。
 - **响应**：
   - **data**：
-    - `documents` (array)：文档列表，单项字段建议：
-      - `_id`
-      - `title`
-      - `tags`：标签数组。
-      - `category`：分类。
-      - `updated_at`：最后修改时间。
-      - `size`：文档大小（可选，字节数或估算）。
-      - `uploader`：上传用户信息对象：
-        - `username`
-        - `email`
-        - `avatarUrl`（可选）
+    - `documents` (array)：文档列表，每项均包含：
+      - `_id`、`title`、`tags`、`category`、`author_id`
+      - `updated_at`：最后一次更新时间（ISO 或时间戳）。
+      - `uploader`：上传人信息对象（必返），含 `id`、`username`、`email`、`avatarUrl`。
+      - `canEdit`：当前用户是否可编辑该文档（作者或管理员为 true）。
+      - `size`：文档大小（可选，若有）。
     - `page`、`limit`、`total`：分页信息。
 
 ### 2. 语义搜索（顶部搜索框）
@@ -564,19 +569,20 @@
 
 #### PUT /api/documents/:id/visibility
 
-- **描述**：作者（或管理员）更新单篇文档的可见性和公开时间窗口。
+- **描述**：作者（或管理员）设置文档的**可见性**与**公开日期**（公开时间窗口）。
 - **权限**：私有（仅作者本人和管理员可操作）
 - **请求体（JSON）**：
-  - `visibility` (string, 可选)：`private` | `public`，默认为 `private`。
-  - `publicFrom` (string, 可选)：公开开始时间，ISO 时间字符串；不传则默认当前时间。
-  - `publicTo` (string, 可选)：公开结束时间，ISO 时间字符串；不传表示长期公开。
+  - `visibility` (string, 可选)：`private` | `public`。不传则不修改原值。
+  - `publicFrom` (string/number, 可选)：公开开始时间，支持 ISO 8601 字符串或时间戳（毫秒）；传 `null` 或空字符串表示清除。
+  - `publicTo` (string/number, 可选)：公开结束时间，格式同 `publicFrom`；不传表示不修改，清除表示长期公开。
+  - `publicBlocked` (boolean, 可选)：是否禁止对外公开（仅管理员可设置）；为 `true` 时即使 `visibility=public` 且在时间窗内也不对非作者/管理员开放。
 - **规则说明**：
   - 当 `visibility = private` 时，文档仅作者和管理员可见。
-  - 当 `visibility = public` 且当前时间在 `publicFrom` ~ `publicTo` 之间，文档对所有登录用户可见（除非被管理员禁止公开）。
-  - 若非作者且角色不是管理员，则调用会返回无权限错误。
-    -- **响应**：
-  - 成功：返回更新后的文档对象。
-  - 失败：返回权限错误或参数错误信息。
+  - 当 `visibility = public` 且当前时间在 `publicFrom`～`publicTo` 内，且未设置 `publicBlocked`，文档对所有登录用户可见。
+  - 管理员修改他人文档的可见性/日期后，会向该文档作者推送一条通知。
+- **响应**：
+  - 成功：返回更新后的文档对象（含 `visibility`、`publicFrom`、`publicTo`、`publicBlocked` 等）。
+  - 失败：400 参数错误（如 `visibility` 非枚举、日期格式无效）；403 无权限；404 文档不存在。
 
 ### 5. 指定用户共享（定向公开）
 

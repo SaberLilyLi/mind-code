@@ -83,6 +83,43 @@ export const saveDocument = async (
   return unwrap(data);
 };
 
+// 编辑页保存（支持文件上传，POST /api/documents/:id/save）
+export const saveDocumentWithFile = async (
+  id: string,
+  payload: {
+    title?: string;
+    content_type?: string;
+    category?: string;
+    tags?: string[];
+    description?: string;
+    file?: File | null;
+    removeFile?: boolean;
+  }
+): Promise<Document> => {
+  const formData = new FormData();
+  
+  if (payload.title) formData.append('title', payload.title);
+  if (payload.content_type) formData.append('content_type', payload.content_type);
+  if (payload.category) formData.append('category', payload.category);
+  if (payload.tags && payload.tags.length > 0) {
+    formData.append('tags', payload.tags.join(','));
+  }
+  if (payload.description !== undefined) formData.append('description', payload.description);
+  if (payload.file) formData.append('file', payload.file);
+  if (payload.removeFile) formData.append('removeFile', 'true');
+
+  const { data } = await api.post<ApiResponse<Document>>(
+    withApiPrefix(`/documents/${id}/save`),
+    formData,
+    {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    }
+  );
+  return unwrap(data);
+};
+
 // 删除文档（DELETE /api/documents/:id）
 export const deleteDocument = async (id: string): Promise<void> => {
   await api.delete(withApiPrefix(`/documents/${id}`));

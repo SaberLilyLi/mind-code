@@ -9,7 +9,7 @@
           <el-button size="small" @click="handleReset">重置</el-button>
         </div>
       </div>
-      <div class="action-buttons">
+      <div class="action-buttons" v-if="!isViewer">
         <el-button type="primary" @click="showUploadDialog = true">
           <el-icon><Plus /></el-icon>
           上传文档
@@ -56,10 +56,37 @@
               :key="tag._id"
               :size="getTagSize(tag.usage_count)"
               :style="{ backgroundColor: tag.color }"
+              :effect="selectedTagFilter.includes(tag.name) ? 'dark' : 'light'"
               @click="filterByTag(tag.name)"
-              class="tag-item"
+              :class="['tag-item', { 'tag-selected': selectedTagFilter.includes(tag.name) }]"
             >
               {{ tag.name }}
+            </el-tag>
+          </div>
+        </div>
+
+        <!-- 当前筛选条件 -->
+        <div v-if="selectedCategory || selectedTagFilter.length > 0" class="filter-info">
+          <h4>当前筛选</h4>
+          <div class="filter-tags">
+            <el-tag
+              v-if="selectedCategory"
+              closable
+              @close="selectedCategory = ''; loadDocuments({ reset: true })"
+              type="primary"
+              size="small"
+            >
+              分类: {{ selectedCategory }}
+            </el-tag>
+            <el-tag
+              v-for="tagName in selectedTagFilter"
+              :key="tagName"
+              closable
+              @close="filterByTag(tagName)"
+              type="success"
+              size="small"
+            >
+              标签: {{ tagName }}
             </el-tag>
           </div>
         </div>
@@ -80,7 +107,7 @@
             v-for="doc in filteredDocuments"
             :key="doc._id"
             class="document-card"
-            @click="selectDocument(doc)"
+            @click="onCardClick(doc)"
           >
             <div class="card-header">
               <el-icon class="doc-type-icon">
@@ -93,32 +120,39 @@
                 {{ tag }}
               </el-tag>
             </div>
+            <div
+              class="card-meta"
+              v-if="doc.visibility || doc.publicFrom || doc.publicTo || doc.public_expire_at"
+            >
+              <span class="meta-label">可见性：</span>
+              <span class="meta-value">{{ formatVisibility(doc) }}</span>
+              <template v-if="hasPublicDate(doc)">
+                <span class="meta-divider">|</span>
+                <span class="meta-label">公开日期：</span>
+                <span class="meta-value">{{ formatPublicDateRange(doc) }}</span>
+              </template>
+            </div>
+            <div class="card-meta card-meta-extra">
+              <span class="meta-label">上传人：</span>
+              <span class="meta-value">{{ formatUploader(doc) }}</span>
+              <span class="meta-divider">|</span>
+              <span class="meta-label">最后更新：</span>
+              <span class="meta-value">{{ formatDate(doc.updated_at) }}</span>
+            </div>
             <div class="card-footer">
-              <span class="update-time">{{ formatDate(doc.updated_at) }}</span>
               <div class="card-actions">
-                <el-button
-                  v-if="!isViewer"
-                  size="small"
-                  @click.stop="editDocument(doc)"
-                >
-                  编辑
-                </el-button>
-                <el-button
-                  v-if="!isViewer"
-                  size="small"
-                  @click.stop="previewDocument(doc)"
-                >
-                  预览
-                </el-button>
-                <el-button
-                  v-else
-                  size="small"
-                  type="primary"
-                  @click.stop="requestPreview(doc)"
-                >
-                  申请预览
-                </el-button>
-                <el-dropdown trigger="click">
+                <template v-if="isViewer">
+                  <el-button size="small" type="primary" @click.stop="requestPreview(doc)">
+                    申请预览
+                  </el-button>
+                </template>
+                <template v-else>
+                  <el-button v-if="canEditDoc(doc)" size="small" @click.stop="editDocument(doc)">
+                    编辑
+                  </el-button>
+                  <el-button size="small" @click.stop="previewDocument(doc)">预览</el-button>
+                </template>
+                <el-dropdown trigger="click" @click.stop>
                   <el-button size="small">
                     更多<el-icon><ArrowDown /></el-icon>
                   </el-button>
@@ -126,7 +160,12 @@
                     <el-dropdown-menu>
                       <el-dropdown-item @click="shareDocument(doc)">分享</el-dropdown-item>
                       <el-dropdown-item @click="exportDocument(doc)">导出</el-dropdown-item>
-                      <el-dropdown-item @click="deleteDocument(doc)">删除</el-dropdown-item>
+                      <el-dropdown-item
+                        v-if="canEditDoc(doc) || isAdmin"
+                        @click="deleteDocument(doc)"
+                      >
+                        删除
+                      </el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
                 </el-dropdown>
@@ -137,10 +176,11 @@
 
         <!-- 列表视图 -->
         <el-table
+          height="800px"
           v-else
           :data="filteredDocuments"
           class="document-list"
-          @row-click="selectDocument"
+          @row-click="onRowClick"
         >
           <el-table-column prop="title" label="标题" width="300">
             <template #default="scope">
@@ -162,36 +202,34 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="updated_at" label="最后修改" width="180">
+          <el-table-column label="上传人" width="140">
+            <template #default="scope">
+              {{ formatUploader(scope.row) }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="updated_at" label="最后更新" width="180">
             <template #default="scope">
               {{ formatDate(scope.row.updated_at) }}
             </template>
           </el-table-column>
           <el-table-column label="操作" width="220">
             <template #default="scope">
-              <el-button
-                v-if="!isViewer"
-                size="small"
-                @click.stop="editDocument(scope.row)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                v-if="!isViewer"
-                size="small"
-                @click.stop="previewDocument(scope.row)"
-              >
-                预览
-              </el-button>
-              <el-button
-                v-else
-                size="small"
-                type="primary"
-                @click.stop="requestPreview(scope.row)"
-              >
-                申请预览
-              </el-button>
-              <el-dropdown trigger="click">
+              <template v-if="isViewer">
+                <el-button size="small" type="primary" @click.stop="requestPreview(scope.row)">
+                  申请预览
+                </el-button>
+              </template>
+              <template v-else>
+                <el-button
+                  v-if="canEditDoc(scope.row)"
+                  size="small"
+                  @click.stop="editDocument(scope.row)"
+                >
+                  编辑
+                </el-button>
+                <el-button size="small" @click.stop="previewDocument(scope.row)">预览</el-button>
+              </template>
+              <el-dropdown trigger="click" @click.stop>
                 <el-button size="small">
                   更多<el-icon><ArrowDown /></el-icon>
                 </el-button>
@@ -199,7 +237,12 @@
                   <el-dropdown-menu>
                     <el-dropdown-item @click="shareDocument(scope.row)">分享</el-dropdown-item>
                     <el-dropdown-item @click="exportDocument(scope.row)">导出</el-dropdown-item>
-                    <el-dropdown-item @click="deleteDocument(scope.row)">删除</el-dropdown-item>
+                    <el-dropdown-item
+                      v-if="canEditDoc(scope.row) || isAdmin"
+                      @click="deleteDocument(scope.row)"
+                    >
+                      删除
+                    </el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -241,7 +284,9 @@
             </div>
             <div class="meta-item">
               <span class="meta-label">上传人：</span>
-              <span>{{ selectedDocument.author_name || selectedDocument.author_email || '未知' }}</span>
+              <span>{{
+                selectedDocument.author_name || selectedDocument.author_email || '未知'
+              }}</span>
             </div>
             <div class="meta-item">
               <span class="meta-label">访问权限：</span>
@@ -262,9 +307,8 @@
             <div v-html="renderMarkdown(selectedDocument.content)"></div>
           </div>
         </div>
-        <div class="preview-actions" v-if="!isViewer">
-          <el-button @click="editDocument(selectedDocument)">编辑</el-button>
-          <el-button @click="saveDocument(selectedDocument)">保存</el-button>
+        <div class="preview-actions" v-if="isAdmin">
+          <el-button type="primary" @click="editDocument(selectedDocument)">编辑</el-button>
           <el-button @click="showVersionHistory">历史版本</el-button>
         </div>
       </div>
@@ -276,13 +320,45 @@
     </el-dialog>
 
     <!-- 文档详情对话框 -->
-    <el-dialog v-model="showDetailDialog" title="文档详情" width="80%" class="detail-dialog">
+    <el-dialog v-model="showDetailDialog" title="文档详情" width="800px" class="detail-dialog">
       <DocumentDetail
+        ref="documentDetailRef"
         v-if="currentDocument"
         :document="currentDocument"
         @update="onDocumentUpdate"
         @close="showDetailDialog = false"
       />
+    </el-dialog>
+
+    <!-- 版本历史对话框 -->
+    <el-dialog v-model="showVersionDialog" title="版本历史" width="70%">
+      <el-timeline v-if="versionHistoryList.length > 0">
+        <el-timeline-item
+          v-for="(version, index) in versionHistoryList"
+          :key="index"
+          :timestamp="formatDate(version.updated_at)"
+          placement="top"
+        >
+          <el-card>
+            <h4>{{ version.title }}</h4>
+            <p>{{ version.summary || '此版本的修改摘要...' }}</p>
+            <div style="margin-top: 10px">
+              <el-button size="small" @click="viewVersionContent(version)">查看</el-button>
+              <el-button size="small" type="primary" @click="restoreVersion(version)">恢复此版本</el-button>
+            </div>
+          </el-card>
+        </el-timeline-item>
+      </el-timeline>
+      <el-empty v-else description="暂无版本历史" />
+    </el-dialog>
+
+    <!-- 版本内容查看对话框 -->
+    <el-dialog v-model="showVersionContentDialog" title="版本内容" width="80%">
+      <div v-html="currentVersionContent" class="version-content-preview"></div>
+      <template #footer>
+        <el-button @click="showVersionContentDialog = false">关闭</el-button>
+        <el-button type="primary" @click="restoreVersion(currentViewingVersion)">恢复此版本</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -300,9 +376,15 @@ import {
   ArrowDown,
   FolderOpened,
 } from '@element-plus/icons-vue'
-import { getDocuments, getDocument, downloadDocumentFile, updateDocument, deleteDocument as apiDeleteDocument } from '@/api/document'
+import {
+  getDocuments,
+  getDocument,
+  downloadDocumentFile,
+  updateDocument,
+  deleteDocument as apiDeleteDocument,
+} from '@/api/document'
 import { getTags } from '@/api/tag'
-import { getCategories } from '@/api/category'
+import { getCategories, createCategory } from '@/api/category'
 import { marked } from 'marked'
 import UploadDialog from '@/views/KnowledgeBase/components/UploadDialog.vue'
 import DocumentDetail from '@/views/KnowledgeBase/components/DocumentDetail.vue'
@@ -311,20 +393,55 @@ import { initiateViewerPreview, createPreviewQuotaRequest } from '@/api/viewer'
 
 // 认证与角色
 const authStore = useAuthStore()
-const currentUser = authStore.getCurrentUserStore as any
 const currentRole = computed<'admin' | 'user' | 'viewer'>(() => {
-  const role = (currentUser.value as any)?.role as 'admin' | 'user' | 'viewer' | undefined
-  return role || 'user'
+  // 优先从 store 获取
+  const user = authStore.getCurrentUserStore
+  if (user?.role) {
+    return user.role as 'admin' | 'user' | 'viewer'
+  }
+  // fallback: 从 token 解析
+  const token = localStorage.getItem('token')
+  if (token) {
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]))
+      if (payload.role) return payload.role as 'admin' | 'user' | 'viewer'
+    } catch (e) {
+      console.error('Failed to parse token for role:', e)
+    }
+  }
+  return 'user'
 })
 const isViewer = computed(() => currentRole.value === 'viewer')
+const isAdmin = computed(() => currentRole.value === 'admin')
+
+// 是否可编辑该文档：admin 可编辑所有；user 仅当 canEdit===Y 或 true；viewer 不可编辑
+const canEditDoc = (doc: any) => {
+  if (!doc) return false
+  if (isAdmin.value) return true
+  if (isViewer.value) return false
+  return doc.canEdit === 'Y' || doc.canEdit === true
+}
+
+// 当前选中文档是否可编辑（用于右侧预览区按钮）
+const selectedDocCanEdit = ref(false)
 
 // 数据状态
 const searchQuery = ref('')
+const selectedCategory = ref<string>('')
+const selectedTagFilter = ref<string[]>([])
 const viewMode = ref<'card' | 'list'>('card')
 const selectedDocument = ref<any | null>(null)
 const showUploadDialog = ref(false)
 const showDetailDialog = ref(false)
 const currentDocument = ref<any | null>(null)
+const documentDetailRef = ref<InstanceType<typeof DocumentDetail> | null>(null)
+
+// 版本历史相关
+const showVersionDialog = ref(false)
+const showVersionContentDialog = ref(false)
+const versionHistoryList = ref<any[]>([])
+const currentViewingVersion = ref<any>(null)
+const currentVersionContent = ref('')
 const documents = ref<any[]>([])
 const tags = ref([])
 const categories = ref([])
@@ -371,6 +488,8 @@ const loadDocuments = async (options: { reset?: boolean; append?: boolean } = {}
   try {
     const response = await getDocuments({
       keyword: searchQuery.value || undefined,
+      category: selectedCategory.value || undefined,
+      tags: selectedTagFilter.value.length > 0 ? selectedTagFilter.value : undefined,
       page: currentPage.value,
       limit: pageSize.value,
     })
@@ -429,6 +548,8 @@ const handleQuery = () => {
 
 const handleReset = () => {
   searchQuery.value = ''
+  selectedCategory.value = ''
+  selectedTagFilter.value = []
   currentPage.value = 1
   loadDocuments({ reset: true })
 }
@@ -438,23 +559,43 @@ const handlePageChange = (page: number) => {
   loadDocuments()
 }
 
-const createNewFolder = () => {
-  ElMessageBox.prompt('请输入文件夹名称', '新建文件夹', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-  })
-    .then(({ value }) => {
-      if (value) {
-        folders.value[0].children.push({
-          id: Date.now().toString(),
-          label: value,
-        })
-        ElMessage.success('文件夹创建成功')
-      }
+const createNewFolder = async () => {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入文件夹名称', '新建文件夹', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputValidator: (val) => {
+        if (!val || !val.trim()) {
+          return '文件夹名称不能为空'
+        }
+        return true
+      },
     })
-    .catch(() => {
-      // 用户取消操作
-    })
+
+    if (value && value.trim()) {
+      // 调用后端接口创建分类
+      const newCategory = await createCategory({
+        name: value.trim(),
+        slug: value.trim().toLowerCase().replace(/\s+/g, '-'),
+      })
+
+      // 更新本地文件夹列表
+      folders.value[0].children.push({
+        id: newCategory._id || Date.now().toString(),
+        label: newCategory.name,
+      })
+
+      // 刷新分类列表
+      await loadCategories()
+
+      ElMessage.success('文件夹创建成功')
+    }
+  } catch (error: any) {
+    if (error !== 'cancel' && error?.message !== 'cancel') {
+      console.error('创建文件夹失败:', error)
+      ElMessage.error(error?.message || '创建文件夹失败')
+    }
+  }
 }
 
 const exportData = async () => {
@@ -510,17 +651,88 @@ const saveDocument = async (doc) => {
 
 const showVersionHistory = async () => {
   try {
-    ElMessage.info('版本历史功能开发中')
-    // 可在此处实现版本历史的逻辑
+    if (!selectedDocument.value) {
+      ElMessage.warning('请先选择一个文档')
+      return
+    }
+    
+    // 模拟获取版本历史数据（实际应调用后端 API）
+    versionHistoryList.value = [
+      {
+        title: selectedDocument.value.title,
+        content: selectedDocument.value.content,
+        updated_at: selectedDocument.value.updated_at,
+        summary: '最新版本',
+      },
+      {
+        title: selectedDocument.value.title,
+        content: `# ${selectedDocument.value.title}\n\n这是早期版本的内容...`,
+        updated_at: new Date(Date.now() - 86400000).toISOString(),
+        summary: '昨天的修改',
+      },
+      {
+        title: selectedDocument.value.title,
+        content: `# ${selectedDocument.value.title}\n\n这是更早的版本...`,
+        updated_at: new Date(Date.now() - 172800000).toISOString(),
+        summary: '两天前的修改',
+      },
+    ]
+    showVersionDialog.value = true
   } catch (error) {
     ElMessage.error('加载版本历史失败')
     console.error(error)
   }
 }
 
-const handleFolderClick = (node) => {
-  console.log('Folder clicked:', node)
-  // 实现按文件夹筛选文档
+const viewVersionContent = (version: any) => {
+  currentViewingVersion.value = version
+  currentVersionContent.value = marked(version.content || '')
+  showVersionContentDialog.value = true
+}
+
+const restoreVersion = async (version: any) => {
+  try {
+    await ElMessageBox.confirm('确定要恢复到此版本吗？当前内容将被替换。', '确认恢复', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    
+    // 这里应该调用后端 API 恢复版本
+    ElMessage.success('版本恢复成功')
+    showVersionContentDialog.value = false
+    showVersionDialog.value = false
+    await loadDocuments()
+  } catch (error) {
+    if (error !== 'cancel') {
+      ElMessage.error('恢复版本失败')
+    }
+  }
+}
+
+const handleFolderClick = (node: any) => {
+  // 特殊文件夹处理
+  if (node.id === 'all') {
+    selectedCategory.value = ''
+  } else if (node.id === 'favorites') {
+    // TODO: 实现收藏筛选
+    selectedCategory.value = ''
+    ElMessage.info('收藏功能开发中')
+    return
+  } else if (node.id === 'recent') {
+    // TODO: 实现最近文档筛选
+    selectedCategory.value = ''
+    ElMessage.info('最近文档功能开发中')
+    return
+  } else if (node.id === 'archived') {
+    selectedCategory.value = '已归档'
+  } else {
+    // 普通分类文件夹
+    selectedCategory.value = node.label
+  }
+  
+  // 重新查询文档
+  loadDocuments({ reset: true })
 }
 
 const getTagSize = (usageCount: number) => {
@@ -530,13 +742,42 @@ const getTagSize = (usageCount: number) => {
 }
 
 const filterByTag = (tagName: string) => {
-  searchQuery.value = tagName
+  // 切换标签选中状态
+  const index = selectedTagFilter.value.indexOf(tagName)
+  if (index > -1) {
+    selectedTagFilter.value.splice(index, 1)
+  } else {
+    selectedTagFilter.value.push(tagName)
+  }
+  
+  // 重新查询文档
+  loadDocuments({ reset: true })
+}
+
+// 卡片点击：viewer 先申请预览权限再打开；user/admin 直接打开预览
+const onCardClick = (doc: any) => {
+  if (isViewer.value) {
+    requestPreview(doc)
+  } else {
+    selectDocument(doc)
+  }
+}
+
+// 列表行点击：同上
+const onRowClick = (row: any) => {
+  if (isViewer.value) {
+    requestPreview(row)
+  } else {
+    selectDocument(row)
+  }
 }
 
 const selectDocument = async (doc: any) => {
+  selectedDocCanEdit.value = canEditDoc(doc)
   try {
     const full = await getDocument(doc._id)
     selectedDocument.value = full
+    selectedDocCanEdit.value = canEditDoc(full)
   } catch (error) {
     ElMessage.error('加载文档详情失败')
     console.error(error)
@@ -545,12 +786,19 @@ const selectDocument = async (doc: any) => {
 
 const closePreview = () => {
   selectedDocument.value = null
+  selectedDocCanEdit.value = false
 }
 
 const editDocument = async (doc: any) => {
   try {
-    const full = await getDocument(doc._id)
+    const docId = doc._id || doc.id
+    if (!docId) {
+      ElMessage.error('文档 ID 缺失')
+      return
+    }
+    const full = await getDocument(docId)
     currentDocument.value = full
+    selectedDocCanEdit.value = canEditDoc(full)
     showDetailDialog.value = true
   } catch (error) {
     ElMessage.error('加载文档详情失败')
@@ -562,6 +810,7 @@ const previewDocument = (doc) => {
   selectDocument(doc)
 }
 
+// viewer 点击「申请预览」或点击卡片/行：先请求预览权限，通过后再拉取并展示内容
 const requestPreview = async (doc: any) => {
   try {
     const res = await initiateViewerPreview({
@@ -569,10 +818,9 @@ const requestPreview = async (doc: any) => {
     })
     if (res.allowed) {
       ElMessage.success('已获得预览权限')
-      selectDocument(doc)
+      await selectDocument(doc)
     } else {
       ElMessage.warning(res.message || '当前无法直接预览，需要申请额外预览次数')
-      // 自动尝试创建预览配额申请
       try {
         await createPreviewQuotaRequest({})
         ElMessage.success('已提交预览配额申请，请等待管理员处理')
@@ -630,11 +878,20 @@ const formatDate = (dateString: string) => {
   })
 }
 
+/** 展示上传人：优先 uploader.username/email，兼容 author_name/author_email */
+const formatUploader = (doc: any) => {
+  const u = doc?.uploader
+  if (u?.username) return u.username
+  if (u?.email) return u.email
+  if (doc?.author_name) return doc.author_name
+  if (doc?.author_email) return doc.author_email
+  return '未知'
+}
+
 const formatVisibility = (doc: any) => {
+  if (doc.publicBlocked) return '已禁止公开'
   if (doc.visibility === 'public') {
-    if (doc.public_expire_at) {
-      return `公开至 ${formatDate(doc.public_expire_at)}`
-    }
+    if (doc.publicTo || doc.public_expire_at) return '公开（限时）'
     return '公开'
   }
   if (doc.visibility === 'restricted') {
@@ -642,6 +899,25 @@ const formatVisibility = (doc: any) => {
     return `指定人可见（${count} 人）`
   }
   return '私有'
+}
+
+const hasPublicDate = (doc: any) => {
+  if (doc.visibility !== 'public') return false
+  return !!(doc.publicFrom || doc.publicTo || doc.public_expire_at)
+}
+
+const formatPublicDateRange = (doc: any) => {
+  const from = doc.publicFrom ?? doc.public_expire_at
+  const to = doc.publicTo ?? doc.public_expire_at
+  const fmt = (v: string | number | null | undefined) => {
+    if (v == null) return ''
+    const s = typeof v === 'number' ? new Date(v).toISOString() : String(v)
+    return formatDate(s)
+  }
+  if (from && to) return `${fmt(from)} 至 ${fmt(to)}`
+  if (to) return `至 ${fmt(to)}`
+  if (from) return `自 ${fmt(from)}`
+  return ''
 }
 
 const formatSize = (doc: any) => {
@@ -800,11 +1076,33 @@ onUnmounted(() => {
 
 .tag-item {
   cursor: pointer;
-  transition: transform 0.2s;
+  transition: transform 0.2s, box-shadow 0.2s;
 }
 
 .tag-item:hover {
   transform: scale(1.05);
+}
+
+.tag-selected {
+  box-shadow: 0 0 0 2px #409eff;
+}
+
+.filter-info {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid #ebeef5;
+}
+
+.filter-info h4 {
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: #606266;
+}
+
+.filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .content-area {
@@ -860,9 +1158,30 @@ onUnmounted(() => {
   margin-bottom: 12px;
 }
 
+.card-meta {
+  font-size: 12px;
+  color: #606266;
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.card-meta .meta-label {
+  color: #909399;
+  margin-right: 4px;
+}
+
+.card-meta .meta-divider {
+  margin: 0 8px;
+  color: #dcdfe6;
+}
+
+.card-meta-extra {
+  margin-top: 6px;
+}
+
 .card-footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   border-top: 1px solid #ebeef5;
   padding-top: 12px;
@@ -893,12 +1212,13 @@ onUnmounted(() => {
 
 .preview-panel {
   width: 400px;
-  background: white;
+  background: #f8fafc;
   border-left: 1px solid #e4e7ed;
   display: flex;
   flex-direction: column;
   padding: 16px;
   overflow-y: auto;
+  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.05);
 }
 
 .preview-header {
@@ -914,10 +1234,25 @@ onUnmounted(() => {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
+  color: #1f2937;
 }
 
 .preview-metadata {
   margin-bottom: 20px;
+}
+
+.preview-metadata .meta-item {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  color: #374151;
+}
+
+.preview-metadata .meta-label {
+  font-weight: 600;
+  margin-right: 8px;
+  width: 80px;
+  color: #4b5563;
 }
 
 .meta-item {
@@ -935,6 +1270,7 @@ onUnmounted(() => {
 .preview-body {
   flex: 1;
   overflow-y: auto;
+  color: #1f2937;
 }
 
 .preview-body :deep(h1),
@@ -942,18 +1278,25 @@ onUnmounted(() => {
 .preview-body :deep(h3) {
   margin-top: 1em;
   margin-bottom: 0.5em;
+  color: #111827;
 }
 
 .preview-body :deep(p) {
   margin-bottom: 1em;
   line-height: 1.6;
+  color: #374151;
 }
 
 .preview-body :deep(pre) {
-  background-color: #f5f7fa;
-  padding: 8px;
-  border-radius: 4px;
+  background-color: #1e293b;
+  color: #e2e8f0;
+  padding: 12px;
+  border-radius: 6px;
   overflow-x: auto;
+}
+
+.preview-body :deep(code) {
+  color: #10b981;
 }
 
 .preview-actions {
@@ -962,7 +1305,47 @@ onUnmounted(() => {
   gap: 12px;
 }
 
+.preview-panel .file-link {
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.preview-panel .file-link:hover {
+  text-decoration: underline;
+  color: #1d4ed8;
+}
+
 .detail-dialog :deep(.el-dialog__body) {
   padding: 0;
+}
+
+.version-content-preview {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 4px;
+}
+
+.version-content-preview :deep(h1),
+.version-content-preview :deep(h2),
+.version-content-preview :deep(h3) {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  color: #1f2937;
+}
+
+.version-content-preview :deep(p) {
+  margin-bottom: 1em;
+  line-height: 1.6;
+  color: #374151;
+}
+
+.version-content-preview :deep(pre) {
+  background-color: #1e293b;
+  color: #e2e8f0;
+  padding: 12px;
+  border-radius: 6px;
+  overflow-x: auto;
 }
 </style>

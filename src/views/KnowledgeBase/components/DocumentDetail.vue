@@ -13,18 +13,10 @@
       />
       <h1 v-else @dblclick="startEditTitle" class="title-display">{{ editingDoc.title }}</h1>
       <div class="header-actions">
-        <el-button @click="toggleEditMode">{{ isEditing ? '预览' : '编辑' }}</el-button>
         <el-button type="primary" @click="saveDocument" :loading="saving">保存</el-button>
         <el-button @click="shareDocument">分享</el-button>
         <el-button @click="exportDocument">导出</el-button>
         <el-button @click="showVersionHistory">历史版本</el-button>
-      </div>
-    </div>
-
-    <!-- 内容区域 - 仅预览，禁止修改原文件内容 -->
-    <div class="content-area">
-      <div class="preview-mode">
-        <div v-html="renderedContent" class="content-preview"></div>
       </div>
     </div>
 
@@ -33,28 +25,21 @@
       <div class="meta-row">
         <div class="meta-item">
           <span class="meta-label">标签：</span>
-          <div class="tags-container">
-            <el-tag
-              v-for="tag in editingDoc.tags"
-              :key="tag"
-              closable
-              @close="removeTag(tag)"
-              type="info"
-              style="margin-right: 8px; margin-bottom: 8px"
-            >
-              {{ tag }}
-            </el-tag>
-            <el-input
-              v-if="inputtingTag"
-              v-model="newTag"
-              ref="tagInputRef"
-              size="small"
-              @keyup.enter="addTag"
-              @blur="addTag"
-              style="width: 120px; margin-right: 8px"
+          <el-select
+            v-model="editingDoc.tags"
+            multiple
+            filterable
+            placeholder="请选择标签"
+            size="small"
+            style="min-width: 300px"
+          >
+            <el-option
+              v-for="tag in availableTags"
+              :key="tag._id || tag.name"
+              :label="tag.name"
+              :value="tag.name"
             />
-            <el-button v-else size="small" @click="showTagInput">+ 添加标签</el-button>
-          </div>
+          </el-select>
         </div>
         <div class="meta-item">
           <span class="meta-label">分类：</span>
@@ -94,15 +79,88 @@
           />
         </div>
       </div>
+
+      <!-- 可见性设置 -->
+      <div class="meta-row">
+        <div class="meta-item">
+          <span class="meta-label">可见性：</span>
+          <el-radio-group v-model="editingDoc.visibility" size="small">
+            <el-radio-button value="private">仅自己可见</el-radio-button>
+            <el-radio-button value="restricted">指定人可见</el-radio-button>
+            <el-radio-button value="public">全部可见</el-radio-button>
+          </el-radio-group>
+        </div>
+      </div>
+
+      <!-- 指定人可见时，显示邮箱输入 -->
+      <div v-if="editingDoc.visibility === 'restricted'" class="meta-row">
+        <div class="meta-item" style="flex: 1 1 100%">
+          <span class="meta-label">指定人员：</span>
+          <div class="shared-emails-container">
+            <el-tag
+              v-for="email in editingDoc.shared_with_emails"
+              :key="email"
+              closable
+              @close="removeSharedEmail(email)"
+              type="success"
+              style="margin-right: 8px; margin-bottom: 8px"
+            >
+              {{ email }}
+            </el-tag>
+            <div class="email-input-row">
+              <el-input
+                v-model="newSharedEmail"
+                placeholder="输入邮箱地址"
+                size="small"
+                style="width: 250px; margin-right: 8px"
+                @keyup.enter="addSharedEmail"
+              />
+              <el-button
+                size="small"
+                type="primary"
+                @click="addSharedEmail"
+                :disabled="editingDoc.shared_with_emails?.length >= 20"
+              >
+                添加
+              </el-button>
+            </div>
+            <div class="email-hint">
+              最多可添加 20 人，当前已添加 {{ editingDoc.shared_with_emails?.length || 0 }} 人
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 公开时，显示生效日期 -->
+      <div v-if="editingDoc.visibility === 'public'" class="meta-row">
+        <div class="meta-item">
+          <span class="meta-label">公开日期：</span>
+          <el-date-picker
+            v-model="publicDateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+            size="small"
+            :disabled-date="disabledDate"
+            style="width: 300px"
+          />
+        </div>
+        <div class="meta-item">
+          <span class="visibility-hint">
+            <el-icon><InfoFilled /></el-icon>
+            不选择日期则长期公开，最多支持公开 30 天
+          </span>
+        </div>
+      </div>
+
       <div class="meta-row">
         <div class="meta-item">
           <span class="meta-label">文件名：</span>
-          <template v-if="editingDoc.file_name || newFileName">
-            <a class="file-link" href="javascript:;" @click="handleDownload">
-              {{ newFileName || editingDoc.file_name }}
-            </a>
-          </template>
-          <span v-else>无文件</span>
+          <a class="file-link" href="javascript:;" @click="handleDownload">
+            {{ displayFileName }}
+          </a>
         </div>
       </div>
     </div>
@@ -144,6 +202,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { InfoFilled } from '@element-plus/icons-vue'
 import { downloadDocumentFile, saveDocument as saveDocumentApi } from '@/api/document'
 import { getCategories } from '@/api/category'
 import { getTags } from '@/api/tag'
@@ -155,33 +214,76 @@ const emit = defineEmits(['update', 'close'])
 
 // 引用
 const titleInputRef = ref<HTMLInputElement>()
-const tagInputRef = ref<HTMLInputElement>()
-const fileInputRef = ref<HTMLInputElement | null>(null)
 
 // 状态变量
 const isEditing = ref(false)
 const isEditingTitle = ref(false)
 const saving = ref(false)
-const inputtingTag = ref(false)
-const newTag = ref('')
 const showVersionDialog = ref(false)
 const showVersionContentDialog = ref(false)
 const currentVersion = ref(null)
 const availableCategories = ref([])
 const availableTags = ref([])
 const documentVersions = ref([])
-const newFileName = ref<string | null>(null)
+const newSharedEmail = ref('')
 
 // 编辑中的文档数据（确保文件名字段有值，兼容后端不同命名）
-const initialFileName =
-  (props.document as any).file_name ||
-  (props.document as any).fileName ||
-  ''
+const getFileName = (doc: any) => {
+  return (
+    doc.file_name ||
+    doc.fileName ||
+    doc.filename ||
+    doc.originalFileName ||
+    doc.original_filename ||
+    doc.name ||
+    ''
+  )
+}
 
 const editingDoc = ref({
   ...props.document,
-  file_name: initialFileName,
+  file_name: getFileName(props.document),
+  visibility: props.document.visibility || 'private',
+  shared_with_emails: props.document.shared_with_emails || [],
+  publicFrom: props.document.publicFrom || null,
+  publicTo: props.document.publicTo || null,
 })
+
+// 显示的文件名（如果没有文件名则显示标题）
+const displayFileName = computed(() => {
+  return editingDoc.value.file_name || editingDoc.value.title || '未命名文件'
+})
+
+// 公开日期范围
+const publicDateRange = computed({
+  get: () => {
+    if (editingDoc.value.publicFrom && editingDoc.value.publicTo) {
+      return [editingDoc.value.publicFrom, editingDoc.value.publicTo]
+    }
+    return null
+  },
+  set: (val: [string, string] | null) => {
+    if (val && val.length === 2) {
+      editingDoc.value.publicFrom = val[0]
+      editingDoc.value.publicTo = val[1]
+    } else {
+      editingDoc.value.publicFrom = null
+      editingDoc.value.publicTo = null
+    }
+  },
+})
+
+// 禁用超过30天的日期范围
+const disabledDate = (date: Date) => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  // 不能选择过去的日期
+  if (date < today) return true
+  // 不能超过30天
+  const maxDate = new Date(today)
+  maxDate.setDate(maxDate.getDate() + 30)
+  return date > maxDate
+}
 
 // 统一获取文档 ID，兼容 _id / id
 const getDocumentId = () => {
@@ -232,20 +334,24 @@ const saveDocument = async () => {
 
   saving.value = true
   try {
-    const payload: any = {
-      title: editingDoc.value.title,
-      content_type: editingDoc.value.content_type,
-      category: editingDoc.value.category,
-      tags: editingDoc.value.tags,
-      description: (editingDoc.value as any).description,
-    }
-
     const id = getDocumentId()
     if (!id) {
       ElMessage.error('文档 ID 缺失，无法保存')
       return
     }
 
+    const payload: any = {
+      title: editingDoc.value.title,
+      content_type: editingDoc.value.content_type,
+      category: editingDoc.value.category,
+      tags: editingDoc.value.tags,
+      description: (editingDoc.value as any).description,
+      visibility: editingDoc.value.visibility,
+      shared_with_emails:
+        editingDoc.value.visibility === 'restricted' ? editingDoc.value.shared_with_emails : [],
+      publicFrom: editingDoc.value.visibility === 'public' ? editingDoc.value.publicFrom : null,
+      publicTo: editingDoc.value.visibility === 'public' ? editingDoc.value.publicTo : null,
+    }
     await saveDocumentApi(id, payload)
 
     ElMessage.success('文档保存成功')
@@ -278,28 +384,39 @@ const handleDownload = async () => {
   }
 }
 
-const showTagInput = () => {
-  inputtingTag.value = true
-  newTag.value = ''
-  nextTick(() => {
-    if (tagInputRef.value) {
-      tagInputRef.value.focus()
-    }
-  })
-}
+// 添加指定可见人邮箱
+const addSharedEmail = () => {
+  const email = newSharedEmail.value.trim()
+  if (!email) return
 
-const addTag = () => {
-  if (newTag.value.trim() && !editingDoc.value.tags.includes(newTag.value.trim())) {
-    editingDoc.value.tags.push(newTag.value.trim())
+  // 验证邮箱格式
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!emailRegex.test(email)) {
+    ElMessage.warning('请输入有效的邮箱地址')
+    return
   }
-  inputtingTag.value = false
-  newTag.value = ''
+
+  // 检查是否已存在
+  if (editingDoc.value.shared_with_emails.includes(email)) {
+    ElMessage.warning('该邮箱已添加')
+    return
+  }
+
+  // 检查数量限制
+  if (editingDoc.value.shared_with_emails.length >= 20) {
+    ElMessage.warning('最多只能添加 20 个指定人员')
+    return
+  }
+
+  editingDoc.value.shared_with_emails.push(email)
+  newSharedEmail.value = ''
 }
 
-const removeTag = (tag: string) => {
-  const index = editingDoc.value.tags.indexOf(tag)
+// 移除指定可见人邮箱
+const removeSharedEmail = (email: string) => {
+  const index = editingDoc.value.shared_with_emails.indexOf(email)
   if (index > -1) {
-    editingDoc.value.tags.splice(index, 1)
+    editingDoc.value.shared_with_emails.splice(index, 1)
   }
 }
 
@@ -400,6 +517,11 @@ onMounted(async () => {
     console.error('加载分类和标签失败:', error)
     ElMessage.error('加载分类和标签失败')
   }
+})
+
+// 暴露方法给父组件调用
+defineExpose({
+  showVersionHistory,
 })
 </script>
 
@@ -510,5 +632,48 @@ onMounted(async () => {
   padding: 16px;
   background: white;
   border-radius: 4px;
+}
+
+.file-link {
+  color: #409eff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.file-link:hover {
+  text-decoration: underline;
+  color: #66b1ff;
+}
+
+.no-file {
+  color: #909399;
+}
+
+.shared-emails-container {
+  flex: 1;
+}
+
+.email-input-row {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.email-hint {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 8px;
+}
+
+.visibility-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
+.visibility-hint .el-icon {
+  font-size: 14px;
 }
 </style>
