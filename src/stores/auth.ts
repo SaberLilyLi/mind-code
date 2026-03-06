@@ -37,7 +37,8 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = {
         id: response._id,
         email: response.email,
-        username: response.username
+        username: response.username,
+        role: response.role || 'user',
       }
 
       return { success: true }
@@ -73,7 +74,8 @@ export const useAuthStore = defineStore('auth', () => {
         id: response._id,
         email: response.email,
         username: response.username,
-        avatarUrl: response.avatarUrl
+        avatarUrl: response.avatarUrl,
+        role: response.role || 'user',
       }
 
       return { success: true }

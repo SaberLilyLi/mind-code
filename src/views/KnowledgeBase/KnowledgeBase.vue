@@ -96,8 +96,28 @@
             <div class="card-footer">
               <span class="update-time">{{ formatDate(doc.updated_at) }}</span>
               <div class="card-actions">
-                <el-button size="small" @click.stop="editDocument(doc)">编辑</el-button>
-                <el-button size="small" @click.stop="previewDocument(doc)">预览</el-button>
+                <el-button
+                  v-if="!isViewer"
+                  size="small"
+                  @click.stop="editDocument(doc)"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  v-if="!isViewer"
+                  size="small"
+                  @click.stop="previewDocument(doc)"
+                >
+                  预览
+                </el-button>
+                <el-button
+                  v-else
+                  size="small"
+                  type="primary"
+                  @click.stop="requestPreview(doc)"
+                >
+                  申请预览
+                </el-button>
                 <el-dropdown trigger="click">
                   <el-button size="small">
                     更多<el-icon><ArrowDown /></el-icon>
@@ -147,10 +167,30 @@
               {{ formatDate(scope.row.updated_at) }}
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200">
+          <el-table-column label="操作" width="220">
             <template #default="scope">
-              <el-button size="small" @click.stop="editDocument(scope.row)">编辑</el-button>
-              <el-button size="small" @click.stop="previewDocument(scope.row)">预览</el-button>
+              <el-button
+                v-if="!isViewer"
+                size="small"
+                @click.stop="editDocument(scope.row)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="!isViewer"
+                size="small"
+                @click.stop="previewDocument(scope.row)"
+              >
+                预览
+              </el-button>
+              <el-button
+                v-else
+                size="small"
+                type="primary"
+                @click.stop="requestPreview(scope.row)"
+              >
+                申请预览
+              </el-button>
               <el-dropdown trigger="click">
                 <el-button size="small">
                   更多<el-icon><ArrowDown /></el-icon>
@@ -222,7 +262,7 @@
             <div v-html="renderMarkdown(selectedDocument.content)"></div>
           </div>
         </div>
-        <div class="preview-actions">
+        <div class="preview-actions" v-if="!isViewer">
           <el-button @click="editDocument(selectedDocument)">编辑</el-button>
           <el-button @click="saveDocument(selectedDocument)">保存</el-button>
           <el-button @click="showVersionHistory">历史版本</el-button>
@@ -266,6 +306,17 @@ import { getCategories } from '@/api/category'
 import { marked } from 'marked'
 import UploadDialog from '@/views/KnowledgeBase/components/UploadDialog.vue'
 import DocumentDetail from '@/views/KnowledgeBase/components/DocumentDetail.vue'
+import { useAuthStore } from '@/stores/auth'
+import { initiateViewerPreview, createPreviewQuotaRequest } from '@/api/viewer'
+
+// 认证与角色
+const authStore = useAuthStore()
+const currentUser = authStore.getCurrentUserStore as any
+const currentRole = computed<'admin' | 'user' | 'viewer'>(() => {
+  const role = (currentUser.value as any)?.role as 'admin' | 'user' | 'viewer' | undefined
+  return role || 'user'
+})
+const isViewer = computed(() => currentRole.value === 'viewer')
 
 // 数据状态
 const searchQuery = ref('')
@@ -509,6 +560,31 @@ const editDocument = async (doc: any) => {
 
 const previewDocument = (doc) => {
   selectDocument(doc)
+}
+
+const requestPreview = async (doc: any) => {
+  try {
+    const res = await initiateViewerPreview({
+      documentId: doc._id,
+    })
+    if (res.allowed) {
+      ElMessage.success('已获得预览权限')
+      selectDocument(doc)
+    } else {
+      ElMessage.warning(res.message || '当前无法直接预览，需要申请额外预览次数')
+      // 自动尝试创建预览配额申请
+      try {
+        await createPreviewQuotaRequest({})
+        ElMessage.success('已提交预览配额申请，请等待管理员处理')
+      } catch (e) {
+        console.error(e)
+        ElMessage.error('提交预览配额申请失败')
+      }
+    }
+  } catch (e) {
+    console.error(e)
+    ElMessage.error('预览请求失败')
+  }
 }
 
 const deleteDocument = async (doc) => {

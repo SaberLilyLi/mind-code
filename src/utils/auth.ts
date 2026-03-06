@@ -16,8 +16,10 @@ export const isAuthenticated = (): boolean => {
   return !!getAccessToken();
 };
 
-// 获取当前用户信息
-export const getCurrentUser = (): { id: string; email: string; username: string } | null => {
+// 获取当前用户信息（从 JWT 解析，兼容角色字段）
+export const getCurrentUser = ():
+  | { id: string; email: string; username: string; role?: 'admin' | 'user' | 'viewer' }
+  | null => {
   const token = getAccessToken();
   if (!token) return null;
 
@@ -28,7 +30,8 @@ export const getCurrentUser = (): { id: string; email: string; username: string 
     return {
       id: payload.id,
       email: payload.email,
-      username: payload.username
+      username: payload.username,
+      role: payload.role as 'admin' | 'user' | 'viewer' | undefined,
     };
   } catch (e) {
     console.error('Failed to parse token payload:', e);

@@ -17,6 +17,7 @@ export const createDocument = async (documentData: {
   category?: string;
   tags?: string[];
   sourceFileId?: string;
+  description?: string;
 }): Promise<Document> => {
   const { data } = await api.post<ApiResponse<Document>>(withApiPrefix('/documents'), documentData);
   return unwrap(data);
@@ -75,6 +76,7 @@ export const saveDocument = async (
     content_type?: string;
     category?: string;
     tags?: string[];
+    description?: string;
   }
 ): Promise<Document> => {
   const { data } = await api.post<ApiResponse<Document>>(withApiPrefix(`/documents/${id}/save`), payload);

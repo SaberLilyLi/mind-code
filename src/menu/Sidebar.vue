@@ -15,18 +15,30 @@
   </aside>
 </template>
 
-<script setup>
+<script setup lang="ts">
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
+const authStore = useAuthStore()
 
-const menuItems = [
+const baseMenuItems = [
   { title: '知识库', path: '/knowledge', icon: '📚' },
   { title: '笔记', path: '/notes', icon: '📝' },
   { title: '标签', path: '/tags', icon: '🏷️' },
   { title: '搜索', path: '/search', icon: '🔍' },
   { title: '设置', path: '/settings', icon: '⚙️' },
 ]
+
+const menuItems = computed(() => {
+  const user: any = authStore.getCurrentUserStore
+  const role = user?.role as 'admin' | 'user' | 'viewer' | undefined
+  if (role === 'admin') {
+    return [...baseMenuItems, { title: '管理员', path: '/admin', icon: '🛠️' }]
+  }
+  return baseMenuItems
+})
 </script>
 
 <style scoped>

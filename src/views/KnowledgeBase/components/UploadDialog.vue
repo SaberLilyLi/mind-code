@@ -90,6 +90,14 @@
               />
             </el-select>
           </el-form-item>
+          <el-form-item label="描述">
+            <el-input
+              v-model="documentMetadata.description"
+              type="textarea"
+              :rows="3"
+              placeholder="请输入文件描述或备注"
+            />
+          </el-form-item>
         </el-form>
       </div>
     </div>
@@ -131,6 +139,7 @@ const documentMetadata = ref({
   title: '',
   tags: [] as string[],
   category: '',
+  description: '',
 })
 
 const resetForm = () => {
@@ -139,6 +148,7 @@ const resetForm = () => {
     title: '',
     tags: [],
     category: '',
+    description: '',
   }
   uploadProgress.value = 0
   uploadStatus.value = ''
@@ -229,6 +239,7 @@ const startUpload = async () => {
       content_type: file.type || getFileTypeFromExtension(file.name),
       tags: documentMetadata.value.tags,
       category: documentMetadata.value.category,
+      description: documentMetadata.value.description,
     })
 
     uploadStatus.value = 'success'

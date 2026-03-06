@@ -4,6 +4,7 @@ export interface LoginResponse {
   username: string;
   token: string;
   avatarUrl?: string;
+  role?: 'admin' | 'user' | 'viewer';
 }
 
 export interface RegisterResponse {
@@ -12,6 +13,7 @@ export interface RegisterResponse {
   username: string;
   token: string;
   avatarUrl?: string;
+  role?: 'admin' | 'user' | 'viewer';
 }
 
 export interface Document {
@@ -34,6 +36,8 @@ export interface Document {
   shared_with_emails?: string[];
   // 关联文件信息
   file_name?: string;
+  // 文件描述 / 备注
+  description?: string;
 }
 
 export interface DocumentResponse {
@@ -220,4 +224,5 @@ export interface UserProfile {
   email: string;
   username: string;
   avatarUrl?: string;
+  role?: 'admin' | 'user' | 'viewer';
 }

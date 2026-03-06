@@ -21,19 +21,9 @@
       </div>
     </div>
 
-    <!-- 内容区域 - 编辑/预览模式切换 -->
+    <!-- 内容区域 - 仅预览，禁止修改原文件内容 -->
     <div class="content-area">
-      <div v-if="isEditing" class="edit-mode">
-        <el-input
-          v-model="editingDoc.content"
-          type="textarea"
-          :rows="20"
-          placeholder="在这里输入文档内容..."
-          class="content-editor"
-          @input="onContentInput"
-        />
-      </div>
-      <div v-else class="preview-mode">
+      <div class="preview-mode">
         <div v-html="renderedContent" class="content-preview"></div>
       </div>
     </div>
@@ -94,31 +84,25 @@
         </div>
       </div>
       <div class="meta-row">
+        <div class="meta-item" style="flex: 1 1 100%">
+          <span class="meta-label">描述：</span>
+          <el-input
+            v-model="editingDoc.description"
+            type="textarea"
+            :rows="3"
+            placeholder="请输入文件描述或备注"
+          />
+        </div>
+      </div>
+      <div class="meta-row">
         <div class="meta-item">
           <span class="meta-label">文件名：</span>
           <template v-if="editingDoc.file_name || newFileName">
             <a class="file-link" href="javascript:;" @click="handleDownload">
               {{ newFileName || editingDoc.file_name }}
             </a>
-            <el-button text size="small" type="danger" @click="removeFile">删除文件</el-button>
           </template>
           <span v-else>无文件</span>
-        </div>
-        <div class="meta-item">
-          <el-button
-            v-if="!editingDoc.file_name && !newFileName"
-            size="small"
-            @click="triggerFileSelect"
-          >
-            上传新文件
-          </el-button>
-          <input
-            ref="fileInputRef"
-            type="file"
-            accept=".md,.markdown,.txt,.pdf,.doc,.docx"
-            style="display: none"
-            @change="handleNewFile"
-          />
         </div>
       </div>
     </div>
@@ -186,7 +170,6 @@ const currentVersion = ref(null)
 const availableCategories = ref([])
 const availableTags = ref([])
 const documentVersions = ref([])
-const contentTouched = ref(false)
 const newFileName = ref<string | null>(null)
 
 // 编辑中的文档数据（确保文件名字段有值，兼容后端不同命名）
@@ -241,10 +224,6 @@ const finishEditTitle = () => {
   isEditingTitle.value = false
 }
 
-const onContentInput = () => {
-  contentTouched.value = true
-}
-
 const saveDocument = async () => {
   if (!editingDoc.value.title.trim()) {
     ElMessage.error('文档标题不能为空')
@@ -258,9 +237,7 @@ const saveDocument = async () => {
       content_type: editingDoc.value.content_type,
       category: editingDoc.value.category,
       tags: editingDoc.value.tags,
-    }
-    if (contentTouched.value) {
-      payload.content = editingDoc.value.content
+      description: (editingDoc.value as any).description,
     }
 
     const id = getDocumentId()
@@ -281,24 +258,6 @@ const saveDocument = async () => {
   }
 }
 
-const triggerFileSelect = () => {
-  fileInputRef.value?.click()
-}
-
-const handleNewFile = (event: Event) => {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    editingDoc.value.content = (e.target?.result as string) || ''
-    newFileName.value = file.name
-    contentTouched.value = true
-  }
-  reader.readAsText(file)
-}
-
 const handleDownload = async () => {
   try {
     const id = getDocumentId()
@@ -317,12 +276,6 @@ const handleDownload = async () => {
     ElMessage.error('文件下载失败')
     console.error(e)
   }
-}
-
-const removeFile = () => {
-  editingDoc.value.file_name = ''
-  newFileName.value = null
-  contentTouched.value = true
 }
 
 const showTagInput = () => {
