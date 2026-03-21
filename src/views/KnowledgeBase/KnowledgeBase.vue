@@ -72,7 +72,7 @@
             <el-tag
               v-if="selectedCategory"
               closable
-              @close="selectedCategory = ''; loadDocuments({ reset: true })"
+              @close="loadDocuments({ reset: true })"
               type="primary"
               size="small"
             >
@@ -260,8 +260,12 @@
         </div>
       </div>
 
-      <!-- 右侧预览区 - 默认隐藏 -->
-      <div v-if="selectedDocument" class="preview-panel">
+      <!-- 右侧预览区 - 用文档 id 作为 key，切换文档时整块重渲染，避免左右不一致 -->
+      <div
+        v-if="selectedDocument"
+        :key="selectedDocument._id || selectedDocument.id"
+        class="preview-panel"
+      >
         <div class="preview-header">
           <h2>{{ selectedDocument.title }}</h2>
           <el-button @click="closePreview">关闭</el-button>
@@ -294,7 +298,7 @@
             </div>
             <div class="meta-item">
               <span class="meta-label">文件名：</span>
-              <a class="file-link" href="javascript:;" @click="handleDownload(selectedDocument)">
+              <a class="file-link" href="javascript:;" @click="handleDownloadCurrent">
                 {{ selectedDocument.file_name || selectedDocument.title }}
               </a>
             </div>
@@ -308,7 +312,7 @@
           </div>
         </div>
         <div class="preview-actions" v-if="isAdmin">
-          <el-button type="primary" @click="editDocument(selectedDocument)">编辑</el-button>
+          <el-button type="primary" @click="editCurrentDocument">编辑</el-button>
           <el-button @click="showVersionHistory">历史版本</el-button>
         </div>
       </div>
@@ -319,11 +323,12 @@
       <UploadDialog @upload-complete="onUploadComplete" @close="showUploadDialog = false" />
     </el-dialog>
 
-    <!-- 文档详情对话框 -->
+    <!-- 文档详情对话框：用文档 id 作为 key，切换文档时重新挂载，保证显示的是接口返回的最新数据 -->
     <el-dialog v-model="showDetailDialog" title="文档详情" width="800px" class="detail-dialog">
       <DocumentDetail
-        ref="documentDetailRef"
         v-if="currentDocument"
+        :key="(currentDocument as any)?._id || (currentDocument as any)?.id || ''"
+        ref="documentDetailRef"
         :document="currentDocument"
         @update="onDocumentUpdate"
         @close="showDetailDialog = false"
@@ -344,7 +349,9 @@
             <p>{{ version.summary || '此版本的修改摘要...' }}</p>
             <div style="margin-top: 10px">
               <el-button size="small" @click="viewVersionContent(version)">查看</el-button>
-              <el-button size="small" type="primary" @click="restoreVersion(version)">恢复此版本</el-button>
+              <el-button size="small" type="primary" @click="restoreVersion(version)"
+                >恢复此版本</el-button
+              >
             </div>
           </el-card>
         </el-timeline-item>
@@ -357,7 +364,9 @@
       <div v-html="currentVersionContent" class="version-content-preview"></div>
       <template #footer>
         <el-button @click="showVersionContentDialog = false">关闭</el-button>
-        <el-button type="primary" @click="restoreVersion(currentViewingVersion)">恢复此版本</el-button>
+        <el-button type="primary" @click="restoreVersion(currentViewingVersion)"
+          >恢复此版本</el-button
+        >
       </template>
     </el-dialog>
   </div>
@@ -431,6 +440,7 @@ const selectedCategory = ref<string>('')
 const selectedTagFilter = ref<string[]>([])
 const viewMode = ref<'card' | 'list'>('card')
 const selectedDocument = ref<any | null>(null)
+const pendingSelectionId = ref<string | null>(null) // 防止连续点击时旧请求覆盖新选中
 const showUploadDialog = ref(false)
 const showDetailDialog = ref(false)
 const currentDocument = ref<any | null>(null)
@@ -478,6 +488,7 @@ const filteredDocuments = computed(() => documents.value)
 
 // 方法
 const loadDocuments = async (options: { reset?: boolean; append?: boolean } = {}) => {
+  selectedCategory.value = ''
   const { reset = false, append = false } = options
   if (reset) {
     currentPage.value = 1
@@ -655,7 +666,7 @@ const showVersionHistory = async () => {
       ElMessage.warning('请先选择一个文档')
       return
     }
-    
+
     // 模拟获取版本历史数据（实际应调用后端 API）
     versionHistoryList.value = [
       {
@@ -697,7 +708,7 @@ const restoreVersion = async (version: any) => {
       cancelButtonText: '取消',
       type: 'warning',
     })
-    
+
     // 这里应该调用后端 API 恢复版本
     ElMessage.success('版本恢复成功')
     showVersionContentDialog.value = false
@@ -730,7 +741,7 @@ const handleFolderClick = (node: any) => {
     // 普通分类文件夹
     selectedCategory.value = node.label
   }
-  
+
   // 重新查询文档
   loadDocuments({ reset: true })
 }
@@ -749,7 +760,7 @@ const filterByTag = (tagName: string) => {
   } else {
     selectedTagFilter.value.push(tagName)
   }
-  
+
   // 重新查询文档
   loadDocuments({ reset: true })
 }
@@ -773,20 +784,50 @@ const onRowClick = (row: any) => {
 }
 
 const selectDocument = async (doc: any) => {
+  const docId = doc._id || doc.id
+  if (!docId) return
+
+  // 立即更新为当前点击的文档 id，避免旧请求覆盖
+  pendingSelectionId.value = docId
   selectedDocCanEdit.value = canEditDoc(doc)
+
   try {
-    const full = await getDocument(doc._id)
-    selectedDocument.value = full
-    selectedDocCanEdit.value = canEditDoc(full)
+    const full = await getDocument(docId)
+    // 只有当前请求的文档仍是用户选中的才更新，避免竞态
+    if (pendingSelectionId.value === docId) {
+      const fullId = full._id || full.id
+      if (fullId === docId) {
+        selectedDocument.value = full
+        selectedDocCanEdit.value = canEditDoc(full)
+      }
+    }
   } catch (error) {
-    ElMessage.error('加载文档详情失败')
+    if (pendingSelectionId.value === docId) {
+      ElMessage.error('加载文档详情失败')
+      selectedDocument.value = null
+    }
     console.error(error)
+  } finally {
+    if (pendingSelectionId.value === docId) {
+      pendingSelectionId.value = null
+    }
   }
 }
 
 const closePreview = () => {
   selectedDocument.value = null
+  pendingSelectionId.value = null
   selectedDocCanEdit.value = false
+}
+
+// 从右侧预览区点击「编辑」时，始终用当前选中文档
+const editCurrentDocument = () => {
+  const doc = selectedDocument.value
+  if (!doc) {
+    ElMessage.warning('请先选择要编辑的文档')
+    return
+  }
+  editDocument(doc)
 }
 
 const editDocument = async (doc: any) => {
@@ -806,7 +847,7 @@ const editDocument = async (doc: any) => {
   }
 }
 
-const previewDocument = (doc) => {
+const previewDocument = (doc: any) => {
   selectDocument(doc)
 }
 
@@ -930,7 +971,12 @@ const formatSize = (doc: any) => {
 
 const handleDownload = async (doc: any) => {
   try {
-    const blob = await downloadDocumentFile(doc._id)
+    const docId = doc._id || doc.id
+    if (!docId) {
+      ElMessage.error('文档 ID 缺失')
+      return
+    }
+    const blob = await downloadDocumentFile(docId)
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -941,6 +987,13 @@ const handleDownload = async (doc: any) => {
     ElMessage.error('文件下载失败')
     console.error(e)
   }
+}
+
+// 右侧预览区下载：始终用当前选中文档
+const handleDownloadCurrent = () => {
+  const doc = selectedDocument.value
+  if (!doc) return
+  handleDownload(doc)
 }
 
 const onUploadComplete = () => {
@@ -1076,7 +1129,9 @@ onUnmounted(() => {
 
 .tag-item {
   cursor: pointer;
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
 .tag-item:hover {

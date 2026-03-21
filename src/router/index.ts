@@ -58,6 +58,12 @@ const routes = [
         component: () => import('@/views/Admin/AdminUsers.vue'),
         meta: { title: '管理员', requiresAuth: true }
       },
+      {
+        path: 'asset-orders',
+        name: 'AssetOrders',
+        component: () => import('@/views/AssetOrders/AssetOrders.vue'),
+        meta: { title: '资产工单', requiresAuth: true }
+      },
 
     ]
   },

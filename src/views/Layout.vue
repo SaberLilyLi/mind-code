@@ -5,7 +5,9 @@
     <div class="layout-content">
       <Sidebar />
       <div class="content">
-        <router-view />
+        <div class="content__inner">
+          <router-view />
+        </div>
       </div>
     </div>
   </div>
@@ -31,8 +33,21 @@ import Sidebar from '@/menu/Sidebar.vue'
 
 .content {
   flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background-color: #f8fafc;
   padding: 1rem;
   box-sizing: border-box;
+}
+
+/* 让子页面（如 CommonPages）能通过 flex:1 撑满可视高度 */
+.content__inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
 }
 </style>

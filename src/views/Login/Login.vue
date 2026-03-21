@@ -562,6 +562,10 @@ onMounted(() => {
     display: none;
   }
 
+  .snake-game-container {
+    display: none;
+  }
+
   .login-page {
     padding: 0.5rem;
   }

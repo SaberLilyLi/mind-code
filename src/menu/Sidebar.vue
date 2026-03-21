@@ -28,6 +28,7 @@ const baseMenuItems = [
   { title: '笔记', path: '/notes', icon: '📝' },
   { title: '标签', path: '/tags', icon: '🏷️' },
   { title: '搜索', path: '/search', icon: '🔍' },
+  { title: '资产工单', path: '/asset-orders', icon: '🧾' },
   { title: '设置', path: '/settings', icon: '⚙️' },
 ]
 

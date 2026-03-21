@@ -1,128 +1,148 @@
 <template>
-  <div class="notes-page">
-    <div class="notes-header">
+  <div class="notes-view">
+  <CommonPages
+    class="notes-page"
+    list-title="笔记列表"
+    :loading="loading"
+    :data="pagedNotes"
+    border
+    :header-cell-style="{ background: 'var(--el-fill-color-light)' }"
+    v-model:current-page="currentPage"
+    v-model:page-size="pageSize"
+    :total="filteredNotes.length"
+    :hide-on-single-page="true"
+    action-size="default"
+    :empty-text="emptyTableText"
+    @row-dblclick="editNote"
+    @search="onSearch"
+    @reset="onReset"
+    @size-change="onSizeChange"
+  >
+    <template #title>
       <div class="title-block">
         <h1>智能笔记</h1>
         <p class="subtitle">快速记录、分类和管理你的个人知识碎片</p>
       </div>
-      <div class="actions">
-        <el-select v-model="filterPriority" placeholder="按优先级筛选" clearable class="priority-filter">
-          <el-option label="高优先级" value="high" />
-          <el-option label="中优先级" value="medium" />
-          <el-option label="低优先级" value="low" />
-        </el-select>
-        <el-button type="primary" @click="openCreate">
-          <el-icon><Plus /></el-icon>
-          新建笔记
-        </el-button>
-      </div>
-    </div>
+    </template>
 
-    <el-table
-      :data="filteredNotes"
-      border
-      class="notes-table"
-      @row-dblclick="editNote"
-      :header-cell-style="{ background: 'var(--color-background-soft)' }"
-    >
-      <el-table-column prop="title" label="标题" min-width="220" />
-      <el-table-column label="标签" min-width="200">
-        <template #default="scope">
-          <el-tag
-            v-for="tag in scope.row.tags"
-            :key="tag"
-            size="small"
-            type="info"
-            style="margin-right: 4px; margin-bottom: 4px"
-          >
-            {{ tag }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="priority" label="优先级" width="110">
-        <template #default="scope">
-          <el-tag :type="priorityTagType(scope.row.priority)" size="small">
-            {{ priorityLabel(scope.row.priority) }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="category" label="分类" width="140" />
-      <el-table-column label="最后更新时间" width="180">
-        <template #default="scope">
-          {{ formatDate(scope.row.updated_at) }}
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="180" fixed="right">
-        <template #default="scope">
-          <el-button size="small" text type="primary" @click.stop="editNote(scope.row)">编辑</el-button>
-          <el-button size="small" text type="danger" @click.stop="confirmDelete(scope.row)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <template #query="{ colSpan, gutter }">
+      <el-row :gutter="gutter">
+        <el-col :span="colSpan">
+          <el-form-item label="优先级">
+            <el-select
+              v-model="filterPriority"
+              placeholder="按优先级筛选"
+              clearable
+              style="width: 100%"
+            >
+              <el-option label="高优先级" value="high" />
+              <el-option label="中优先级" value="medium" />
+              <el-option label="低优先级" value="low" />
+            </el-select>
+          </el-form-item>
+        </el-col>
+      </el-row>
+    </template>
 
-    <el-empty v-if="!loading && !notes.length" description="暂时还没有笔记，点击右上角创建一条吧" />
+    <template #toolbarActions>
+      <el-button type="primary" @click="openCreate">
+        <el-icon><Plus /></el-icon>
+        新建笔记
+      </el-button>
+    </template>
 
-    <el-drawer
-      v-model="editorVisible"
-      :title="editingNote && editingNote._id ? '编辑笔记' : '新建笔记'"
-      size="40%"
-    >
-      <el-form :model="form" label-width="80px" class="note-form">
-        <el-form-item label="标题">
-          <el-input v-model="form.title" placeholder="请输入标题" />
-        </el-form-item>
-        <el-form-item label="内容">
-          <el-input
-            v-model="form.content"
-            type="textarea"
-            :rows="10"
-            placeholder="支持 Markdown 语法"
-          />
-        </el-form-item>
-        <el-form-item label="分类">
-          <el-input v-model="form.category" placeholder="如：前端/后端/算法" />
-        </el-form-item>
-        <el-form-item label="标签">
-          <el-select
-            v-model="form.tags"
-            multiple
-            filterable
-            allow-create
-            default-first-option
-            placeholder="选择或输入标签"
-            style="width: 100%"
-          >
-            <el-option
-              v-for="tag in allTagNames"
-              :key="tag"
-              :label="tag"
-              :value="tag"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="优先级">
-          <el-radio-group v-model="form.priority">
-            <el-radio-button label="high">高</el-radio-button>
-            <el-radio-button label="medium">中</el-radio-button>
-            <el-radio-button label="low">低</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-      </el-form>
-
-      <template #footer>
-        <div class="drawer-footer">
-          <el-button @click="editorVisible = false">取消</el-button>
-          <el-button type="primary" :loading="saving" @click="submitNote">保存</el-button>
-        </div>
+    <el-table-column prop="title" label="标题" min-width="220" />
+    <el-table-column label="标签" min-width="200">
+      <template #default="scope">
+        <el-tag
+          v-for="tag in scope.row.tags"
+          :key="tag"
+          size="small"
+          type="info"
+          style="margin-right: 4px; margin-bottom: 4px"
+        >
+          {{ tag }}
+        </el-tag>
       </template>
-    </el-drawer>
+    </el-table-column>
+    <el-table-column prop="priority" label="优先级" width="110">
+      <template #default="scope">
+        <el-tag :type="priorityTagType(scope.row.priority)" size="small">
+          {{ priorityLabel(scope.row.priority) }}
+        </el-tag>
+      </template>
+    </el-table-column>
+    <el-table-column prop="category" label="分类" width="140" />
+    <el-table-column label="最后更新时间" width="180">
+      <template #default="scope">
+        {{ formatDate(scope.row.updated_at) }}
+      </template>
+    </el-table-column>
+    <el-table-column label="操作" width="180" fixed="right">
+      <template #default="scope">
+        <el-button size="small" text type="primary" @click.stop="editNote(scope.row)">编辑</el-button>
+        <el-button size="small" text type="danger" @click.stop="confirmDelete(scope.row)">删除</el-button>
+      </template>
+    </el-table-column>
+  </CommonPages>
   </div>
+
+  <el-drawer
+    v-model="editorVisible"
+    :title="editingNote && editingNote._id ? '编辑笔记' : '新建笔记'"
+    size="40%"
+  >
+    <el-form :model="form" label-width="80px" class="note-form">
+      <el-form-item label="标题">
+        <el-input v-model="form.title" placeholder="请输入标题" />
+      </el-form-item>
+      <el-form-item label="内容">
+        <el-input
+          v-model="form.content"
+          type="textarea"
+          :rows="10"
+          placeholder="支持 Markdown 语法"
+        />
+      </el-form-item>
+      <el-form-item label="分类">
+        <el-input v-model="form.category" placeholder="如：前端/后端/算法" />
+      </el-form-item>
+      <el-form-item label="标签">
+        <el-select
+          v-model="form.tags"
+          multiple
+          filterable
+          allow-create
+          default-first-option
+          placeholder="选择或输入标签"
+          style="width: 100%"
+        >
+          <el-option v-for="tag in allTagNames" :key="tag" :label="tag" :value="tag" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="优先级">
+        <el-radio-group v-model="form.priority">
+          <el-radio-button label="high">高</el-radio-button>
+          <el-radio-button label="medium">中</el-radio-button>
+          <el-radio-button label="low">低</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+    </el-form>
+
+    <template #footer>
+      <div class="drawer-footer">
+        <el-button @click="editorVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitNote">保存</el-button>
+      </div>
+    </template>
+  </el-drawer>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
+import CommonPages from '@/components/CommonPages.vue'
 import { getNotes, createNote, updateNote, deleteNote } from '@/api/note'
 import { getTags } from '@/api/tag'
 import type { Note } from '@/api/types/api'
@@ -136,6 +156,8 @@ const editorVisible = ref(false)
 const editingNote = ref<Note | null>(null)
 const filterPriority = ref<Priority | ''>('')
 const allTagNames = ref<string[]>([])
+const currentPage = ref(1)
+const pageSize = ref(10)
 
 const form = ref<{
   title: string
@@ -154,6 +176,22 @@ const form = ref<{
 const filteredNotes = computed(() => {
   if (!filterPriority.value) return notes.value
   return notes.value.filter((n) => n.priority === filterPriority.value)
+})
+
+const pagedNotes = computed(() => {
+  const list = filteredNotes.value
+  const start = (currentPage.value - 1) * pageSize.value
+  return list.slice(start, start + pageSize.value)
+})
+
+const emptyTableText = computed(() =>
+  !loading.value && !notes.value.length
+    ? '暂时还没有笔记，点击上方「新建笔记」创建一条吧'
+    : '暂无数据',
+)
+
+watch(filterPriority, () => {
+  currentPage.value = 1
 })
 
 const priorityLabel = (p: Priority) => {
@@ -177,11 +215,26 @@ const formatDate = (dateStr: string) => {
   })
 }
 
+function onSearch() {
+  currentPage.value = 1
+}
+
+function onReset() {
+  filterPriority.value = ''
+  currentPage.value = 1
+}
+
+function onSizeChange() {
+  currentPage.value = 1
+}
+
 const loadNotes = async () => {
   loading.value = true
   try {
     const res = await getNotes({ limit: 500 })
     notes.value = res.notes
+    const maxPage = Math.max(1, Math.ceil(filteredNotes.value.length / pageSize.value) || 1)
+    if (currentPage.value > maxPage) currentPage.value = maxPage
   } catch (e) {
     ElMessage.error('加载笔记失败')
     console.error(e)
@@ -278,17 +331,16 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.notes-page {
-  padding: 20px;
+.notes-view {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
 }
 
-.notes-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.notes-page {
+  flex: 1 1 auto;
+  min-height: 0;
 }
 
 .title-block h1 {
@@ -303,20 +355,6 @@ onMounted(async () => {
   color: var(--vt-c-text-light-2);
 }
 
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.priority-filter {
-  width: 150px;
-}
-
-.notes-table {
-  background: var(--color-background);
-}
-
 .note-form {
   padding-right: 12px;
 }
@@ -328,4 +366,3 @@ onMounted(async () => {
   padding: 10px 0;
 }
 </style>
-
